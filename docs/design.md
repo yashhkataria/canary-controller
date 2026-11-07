@@ -195,15 +195,30 @@ Nothing else: no `list`, `create`, `update` or `delete`, no pods or Secrets, no 
 
 ## High availability (Redis)
 
-Each controller replica scans active rollouts every 2 s and tries to lock each one:
+The controller runs as 2 replicas, spread across nodes, with a PodDisruptionBudget (`minAvailable: 1`). Each replica scans active rollouts every 2 s and drives only the ones it holds a lock for:
 
-- **Acquire:** `SET lock:rollout:<id> <replica-id>:<random> NX PX 15000`
-- **Renew:** every 5 s, with a Lua script that extends the TTL only if the value is still yours. If renewal fails, stop working on that rollout at once.
-- **Release:** a Lua compare-and-delete.
+- **Acquire:** `SET lock:rollout:<id> <replica-id>:<random> NX PX <LOCK_TTL>` (15 s by default). The random 16-byte token tells two processes with the same pod name apart (a restarted container).
+- **Renew:** every `LOCK_TTL / 3` (5 s), with a Lua script that extends the TTL only if the value is still yours. If renewal fails (rejected or a Redis error), stop working on that rollout at once: its context is cancelled, so in-flight Kubernetes, MongoDB and Prometheus calls abort.
+- **Release:** a Lua compare-and-delete, when the rollout finishes and on shutdown, so the other replica takes over at once instead of waiting for the TTL.
 
-If a replica dies, its lock expires within 15 s and another replica resumes from MongoDB.
+Ownership is sticky: a replica keeps a rollout's lock while the rollout is active. When it acquires a rollout whose `owner` is another replica (or none), it records itself as `owner` through the version-guarded update and writes an `OwnerChanged` event, so every takeover is in the audit trail.
 
-A replica that pauses past its TTL (a long GC pause, a network partition) may still think it owns the lock. The MongoDB version check rejects its stale writes; that is the fencing token. A stale Kubernetes patch could still slip through, and the next owner's reconcile corrects it. Background reading: Martin Kleppmann, "How to do distributed locking".
+If a replica dies without releasing, its lock expires within `LOCK_TTL` and another replica resumes from MongoDB. If Redis is unreachable, no replica can acquire or renew, so rollouts pause (fail closed); the API stays up and `/readyz` still checks only MongoDB. Each replica exposes `canary_lock_acquired_total`, `canary_lock_lost_total{reason}`, `canary_lock_released_total`, `canary_locks_held` and `canary_lock_errors_total{op}` on `/metrics`.
+
+### Fencing: what a replica that pauses past its TTL can and can't do
+
+A replica that pauses past its TTL (a long GC pause, `SIGSTOP`, a network partition) may still think it owns the lock when it wakes. Its lock has expired and another replica has taken over. Every place it could still write is fenced:
+
+- **MongoDB.** Every write filters on `{_id, version}`; the paused replica's write carries an old version and is rejected.
+- **Events.** They are written only after a successful version-guarded update.
+- **Redis.** Its next renewal is rejected (the value is no longer its own), so it stops within `LOCK_TTL / 3`.
+- **Kubernetes.** Every patch carries the Deployment's `resourceVersion` from the read it was based on (a precondition: the API server returns 409 Conflict if the Deployment changed since). And every time a replica acquires a rollout's lock, before doing anything else, it stamps both Deployments with the annotation `canary-controller/owner: <replica-id>:<token>` (its lock value). That stamp changes their `resourceVersion`, so any patch the previous owner was still holding is refused. A 409 is never an error that changes the rollout: the engine re-reads on the next tick (level-triggered), so the same check also covers ordinary races such as the Deployment controller updating status between our read and our patch.
+
+If the stamp fails for any reason other than a missing Deployment, the replica releases the lock and retries on the next tick rather than act unfenced.
+
+What remains: a stale write that reached the API server before the takeover stamp is a legitimate write at that moment, and the new owner reconciles from whatever state it finds. A Redis restart that loses its data behaves like an expired lock and is fenced the same way.
+
+Background reading: Martin Kleppmann, "How to do distributed locking".
 
 ## REST API
 

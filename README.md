@@ -2,7 +2,7 @@
 
 A canary deployment controller for Kubernetes, written in Go. It shifts traffic to a new version in stages, checks Prometheus error rate and p99 latency after each stage, and promotes or rolls back automatically.
 
-> **Status:** work in progress. Phases 0–5 (project setup, demo app, local cluster, controller API and store, rollout engine, automated analysis and rollback) are done; see the roadmap below.
+> **Status:** work in progress. Phases 0–6 (project setup, demo app, local cluster, controller API and store, rollout engine, automated analysis and rollback, high availability) are done; see the roadmap below.
 
 ## How it works
 
@@ -24,7 +24,7 @@ Go · Kubernetes (client-go) · Docker · MongoDB · Redis · Prometheus · Graf
 - [x] Phase 3: controller API and MongoDB store
 - [x] Phase 4: rollout engine
 - [x] Phase 5: automated analysis and rollback
-- [ ] Phase 6: high availability with Redis locks
+- [x] Phase 6: high availability with Redis locks
 - [ ] Phase 7: observability
 - [ ] Phase 8: load tests and measured results
 - [ ] Phase 9: deployment on GKE
@@ -81,6 +81,8 @@ curl -s -X POST localhost:8081/v1/rollouts/<id>/abort
 curl -s -X POST localhost:8081/v1/rollouts/<id>/promote
 ```
 
+The controller runs as 2 replicas. Each active rollout is driven by one of them at a time (a Redis lock per rollout); the rollout's `owner` field and its `OwnerChanged` events show which. If the owner stops, the other takes over: at once on a clean shutdown, within `LOCK_TTL` (15 s) after a crash.
+
 Abort rolls back (stable to 10 first, then canary to 0); promote skips the remaining steps. Both return 202, or 409 when the rollout's phase doesn't allow it. Watch it happen with `kubectl get deploy -l app=demo -w`.
 
 ## Configuration
@@ -93,7 +95,8 @@ Abort rolls back (stable to 10 first, then canary to 0); promote skips the remai
 | `MONGO_URI` | MongoDB connection string | `mongodb://mongodb.canary-system:27017` |
 | `MONGO_DATABASE` | Database for `rollouts` and `events` | `canary` |
 | `PROMETHEUS_URL` | Prometheus base URL for analysis queries | `http://monitoring-kube-prometheus-prometheus.monitoring:9090` |
-| `REDIS_ADDR` | Redis `host:port` (used from Phase 6) | `redis.canary-system:6379` |
+| `REDIS_ADDR` | Redis `host:port` for per-rollout locks | `redis.canary-system:6379` |
+| `LOCK_TTL` | How long a rollout lock lives without renewal (3s to 5m); renewed every third of it | `15s` |
 | `ENGINE_INTERVAL` | How often the engine scans active rollouts (500ms to 1m) | `2s` |
 | `KUBECONFIG` | Kubeconfig to use when not running in a cluster | in-cluster config, then `~/.kube/config` |
 | `POD_NAME` | This replica's name, stored as a rollout's `owner` | the Deployment sets it; falls back to `HOSTNAME` |

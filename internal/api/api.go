@@ -5,16 +5,10 @@ import (
 	"net/http"
 
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-func New(s Store, logger *slog.Logger) *Server {
-	reg := prometheus.NewRegistry()
-	reg.MustRegister(
-		collectors.NewGoCollector(),
-		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-	)
+func New(s Store, logger *slog.Logger, reg *prometheus.Registry) *Server {
 	return &Server{store: s, logger: logger, reg: reg}
 }
 

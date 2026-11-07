@@ -102,23 +102,23 @@ func (e *Engine) converge(ctx context.Context, r Rollout, want desiredState) (bo
 	switch {
 	case want.canaryImage != "" && (canary.Image != want.canaryImage || canary.RolloutLabel != want.rolloutID):
 		return false, e.cluster.SetImage(ctx, ns, canaryName, canary.Container, want.canaryImage,
-			map[string]string{k8s.RolloutLabel: want.rolloutID})
+			map[string]string{k8s.RolloutLabel: want.rolloutID}, canary.ResourceVersion)
 	case want.stableImage != "" && stable.Image != want.stableImage:
-		return false, e.cluster.SetImage(ctx, ns, stableName, stable.Container, want.stableImage, nil)
+		return false, e.cluster.SetImage(ctx, ns, stableName, stable.Container, want.stableImage, nil, stable.ResourceVersion)
 	case canary.Desired < want.canary:
-		return false, e.cluster.SetReplicas(ctx, ns, canaryName, want.canary)
+		return false, e.cluster.SetReplicas(ctx, ns, canaryName, want.canary, canary.ResourceVersion)
 	case stable.Desired < want.stable:
-		return false, e.cluster.SetReplicas(ctx, ns, stableName, want.stable)
+		return false, e.cluster.SetReplicas(ctx, ns, stableName, want.stable, stable.ResourceVersion)
 	case stable.Desired > want.stable:
 		if !canary.ReadyAt(want.canary) {
 			return false, nil
 		}
-		return false, e.cluster.SetReplicas(ctx, ns, stableName, want.stable)
+		return false, e.cluster.SetReplicas(ctx, ns, stableName, want.stable, stable.ResourceVersion)
 	case canary.Desired > want.canary:
 		if !stable.ReadyAt(want.stable) {
 			return false, nil
 		}
-		return false, e.cluster.SetReplicas(ctx, ns, canaryName, want.canary)
+		return false, e.cluster.SetReplicas(ctx, ns, canaryName, want.canary, canary.ResourceVersion)
 	}
 	return stable.ReadyAt(want.stable) && canary.ReadyAt(want.canary), nil
 }

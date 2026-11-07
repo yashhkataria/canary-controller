@@ -26,6 +26,7 @@ func (c *Client) Status(ctx context.Context, namespace, name, container string) 
 	}
 	return DeploymentStatus{
 		Name:               d.Name,
+		ResourceVersion:    d.ResourceVersion,
 		Container:          ctr.Name,
 		Image:              ctr.Image,
 		RolloutLabel:       d.Spec.Template.Labels[RolloutLabel],
@@ -39,11 +40,11 @@ func (c *Client) Status(ctx context.Context, namespace, name, container string) 
 	}, nil
 }
 
-func (c *Client) SetReplicas(ctx context.Context, namespace, name string, replicas int32) error {
+func (c *Client) SetReplicas(ctx context.Context, namespace, name string, replicas int32, resourceVersion string) error {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 
-	patch, err := json.Marshal(map[string]any{"spec": map[string]any{"replicas": replicas}})
+	patch, err := json.Marshal(withPrecondition(map[string]any{"spec": map[string]any{"replicas": replicas}}, resourceVersion))
 	if err != nil {
 		return err
 	}
@@ -55,7 +56,7 @@ func (c *Client) SetReplicas(ctx context.Context, namespace, name string, replic
 	return nil
 }
 
-func (c *Client) SetImage(ctx context.Context, namespace, name, container, image string, labels map[string]string) error {
+func (c *Client) SetImage(ctx context.Context, namespace, name, container, image string, labels map[string]string, resourceVersion string) error {
 	d, err := c.get(ctx, namespace, name)
 	if err != nil {
 		return err
@@ -73,7 +74,7 @@ func (c *Client) SetImage(ctx context.Context, namespace, name, container, image
 	if len(labels) > 0 {
 		template["metadata"] = map[string]any{"labels": labels}
 	}
-	patch, err := json.Marshal(map[string]any{"spec": map[string]any{"template": template}})
+	patch, err := json.Marshal(withPrecondition(map[string]any{"spec": map[string]any{"template": template}}, resourceVersion))
 	if err != nil {
 		return err
 	}
@@ -81,6 +82,22 @@ func (c *Client) SetImage(ctx context.Context, namespace, name, container, image
 		metav1.PatchOptions{FieldManager: fieldManager})
 	if err != nil {
 		return mapError(err, "set image on "+namespace+"/"+name)
+	}
+	return nil
+}
+
+func (c *Client) Stamp(ctx context.Context, namespace, name string, annotations map[string]string) error {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+
+	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{"annotations": annotations}})
+	if err != nil {
+		return err
+	}
+	_, err = c.cs.AppsV1().Deployments(namespace).Patch(ctx, name, types.MergePatchType, patch,
+		metav1.PatchOptions{FieldManager: fieldManager})
+	if err != nil {
+		return mapError(err, "stamp "+namespace+"/"+name)
 	}
 	return nil
 }

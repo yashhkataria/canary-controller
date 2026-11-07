@@ -15,6 +15,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/yashhkataria/canary-controller/internal/metrics"
 	"github.com/yashhkataria/canary-controller/internal/rollout"
 	"github.com/yashhkataria/canary-controller/internal/store"
 )
@@ -136,7 +137,7 @@ func newTestServer(t *testing.T) (*fakeStore, http.Handler, *bytes.Buffer) {
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	fs := newFakeStore()
-	return fs, New(fs, logger).Handler(), &logs
+	return fs, New(fs, logger, metrics.New().Registry).Handler(), &logs
 }
 
 func send(t *testing.T, h http.Handler, method, path, body string, headers map[string]string) *httptest.ResponseRecorder {

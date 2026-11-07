@@ -47,6 +47,12 @@ func loadConfig(getenv func(string) string) (Config, error) {
 	} else {
 		cfg.EngineInterval = d
 	}
+	rawTTL := withDefault(getenv(envLockTTL), defaultLockTTL)
+	if d, err := time.ParseDuration(rawTTL); err != nil || d < minLockTTL || d > maxLockTTL {
+		errs = append(errs, fmt.Errorf("%s must be a duration from %s to %s, got %q", envLockTTL, minLockTTL, maxLockTTL, rawTTL))
+	} else {
+		cfg.LockTTL = d
+	}
 	return cfg, errors.Join(errs...)
 }
 
@@ -68,6 +74,7 @@ func (c Config) logValue() slog.Attr {
 		"engine_interval", c.EngineInterval.String(),
 		"kubeconfig", c.Kubeconfig,
 		"owner", c.Owner,
+		"lock_ttl", c.LockTTL.String(),
 	)
 }
 

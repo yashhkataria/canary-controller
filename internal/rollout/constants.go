@@ -13,15 +13,16 @@ const (
 )
 
 const (
-	EventCreated     = "Created"
-	EventStarted     = "Started"
-	EventStepReady   = "StepReady"
-	EventStepPassed  = "StepPassed"
-	EventPromoting   = "Promoting"
-	EventSucceeded   = "Succeeded"
-	EventRollingBack = "RollingBack"
-	EventRolledBack  = "RolledBack"
-	EventCheck       = "Check"
+	EventCreated      = "Created"
+	EventStarted      = "Started"
+	EventStepReady    = "StepReady"
+	EventStepPassed   = "StepPassed"
+	EventPromoting    = "Promoting"
+	EventSucceeded    = "Succeeded"
+	EventRollingBack  = "RollingBack"
+	EventRolledBack   = "RolledBack"
+	EventCheck        = "Check"
+	EventOwnerChanged = "OwnerChanged"
 )
 
 const (

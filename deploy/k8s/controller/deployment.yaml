@@ -6,7 +6,7 @@ metadata:
   labels:
     app: controller
 spec:
-  replicas: 1
+  replicas: 2
   revisionHistoryLimit: 3
   selector:
     matchLabels:
@@ -22,6 +22,13 @@ spec:
         app: controller
     spec:
       serviceAccountName: controller
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: controller
       terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
@@ -48,6 +55,8 @@ spec:
               value: info
             - name: ENGINE_INTERVAL
               value: 2s
+            - name: LOCK_TTL
+              value: 15s
             - name: POD_NAME
               valueFrom:
                 fieldRef:

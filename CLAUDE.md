@@ -38,6 +38,17 @@ Empty folders hold a .gitkeep; delete it once a folder has real files.
 - After each change, explain what you did and why in a few lines.
 - Never create cloud resources (GCP) without asking first.
 
+## Phase gate (mandatory)
+A phase is done only when all of these hold, in this order:
+1. Tests pass (`make test`) and the phase is verified end to end in kind.
+2. docs/design.md, README and the Status section below are updated.
+3. docs/notes.md has the phase's entry with every template field filled:
+   what was built, key decision, trade-off, what broke and the fix,
+   an interview question, and measured numbers.
+4. The phase is committed, pushed, and tagged `phase-N`.
+Do not propose or start the next phase while the previous phase's
+notes.md entry is missing or incomplete; write it first.
+
 ## Commands
 make help | make tools | make test | make test-unit | make build-demo | make build-controller
 make kind-up | make kind-down | make deploy | make controller-reload | make load | make load-stop
@@ -63,4 +74,9 @@ Phase 5 done: internal/analysis (Prometheus queries scoped by namespace,
 app and the canary's rollout-id label; pure decide() with the five rules),
 engine checks every interval with pass streaks, per-step failures and
 maxWait for inconclusive; lastCheck, stepChecks and Check events.
-Next: Phase 6, high availability with Redis locks.
+Phase 6 done: internal/lock (go-redis SET NX PX, Lua renew/release,
+replica-id:token values), engine drives only locked rollouts (sticky,
+renew every ttl/3, stop at once on loss, release on finish/shutdown,
+OwnerChanged events), internal/metrics lock metrics, 2 replicas + PDB,
+Kubernetes fencing (resourceVersion preconditions + owner stamp on acquire).
+Next: Phase 7, observability.

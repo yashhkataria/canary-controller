@@ -35,7 +35,7 @@ func TestSetReplicasPatchesScaleSubresource(t *testing.T) {
 	cs := fake.NewClientset(deployment("demo-canary", 0))
 	c := NewFromClientset(cs)
 
-	if err := c.SetReplicas(context.Background(), "default", "demo-canary", 3); err != nil {
+	if err := c.SetReplicas(context.Background(), "default", "demo-canary", 3, ""); err != nil {
 		t.Fatalf("SetReplicas: %v", err)
 	}
 
@@ -80,7 +80,7 @@ func TestSetImage(t *testing.T) {
 			cs := fake.NewClientset(deployment("demo-canary", 0, tt.containers...))
 			c := NewFromClientset(cs)
 
-			err := c.SetImage(context.Background(), "default", "demo-canary", "demo", "demo:v2", map[string]string{RolloutLabel: "r1"})
+			err := c.SetImage(context.Background(), "default", "demo-canary", "demo", "demo:v2", map[string]string{RolloutLabel: "r1"}, "")
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -113,7 +113,7 @@ func TestSetImage(t *testing.T) {
 func TestSetImageWithoutLabels(t *testing.T) {
 	cs := fake.NewClientset(deployment("demo-stable", 10))
 	c := NewFromClientset(cs)
-	if err := c.SetImage(context.Background(), "default", "demo-stable", "demo", "demo:v2", nil); err != nil {
+	if err := c.SetImage(context.Background(), "default", "demo-stable", "demo", "demo:v2", nil, ""); err != nil {
 		t.Fatalf("SetImage: %v", err)
 	}
 	for _, a := range cs.Actions() {
@@ -133,9 +133,78 @@ func TestErrorsAreMapped(t *testing.T) {
 	cs.PrependReactor("patch", "deployments", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, apierrors.NewForbidden(schema.GroupResource{Group: "apps", Resource: "deployments"}, "demo-canary", errors.New("rbac"))
 	})
-	if err := c.SetReplicas(context.Background(), "default", "demo-canary", 1); !errors.Is(err, ErrForbidden) {
+	if err := c.SetReplicas(context.Background(), "default", "demo-canary", 1, ""); !errors.Is(err, ErrForbidden) {
 		t.Errorf("forbidden patch err = %v, want ErrForbidden", err)
 	}
+}
+
+func TestPatchesCarryTheResourceVersionTheyWereBasedOn(t *testing.T) {
+	tests := []struct {
+		name  string
+		write func(c *Client, rv string) error
+	}{
+		{name: "scale", write: func(c *Client, rv string) error {
+			return c.SetReplicas(context.Background(), "default", "demo-canary", 2, rv)
+		}},
+		{name: "image", write: func(c *Client, rv string) error {
+			return c.SetImage(context.Background(), "default", "demo-canary", "demo", "demo:v2", nil, rv)
+		}},
+	}
+	for _, tt := range tests {
+		for _, rv := range []string{"", "41"} {
+			t.Run(tt.name+" rv="+rv, func(t *testing.T) {
+				cs := fake.NewClientset(deployment("demo-canary", 0))
+				if err := tt.write(NewFromClientset(cs), rv); err != nil {
+					t.Fatalf("write: %v", err)
+				}
+				body := lastPatch(t, cs)
+				has := strings.Contains(body, `"resourceVersion":"41"`)
+				if (rv != "") != has {
+					t.Errorf("patch %s: resourceVersion precondition present=%v, want %v", body, has, rv != "")
+				}
+			})
+		}
+	}
+}
+
+func TestStampOnlyTouchesAnnotations(t *testing.T) {
+	cs := fake.NewClientset(deployment("demo-stable", 10))
+	c := NewFromClientset(cs)
+	if err := c.Stamp(context.Background(), "default", "demo-stable", map[string]string{OwnerAnnotation: "controller-b:abc"}); err != nil {
+		t.Fatalf("Stamp: %v", err)
+	}
+	if body := lastPatch(t, cs); body != `{"metadata":{"annotations":{"canary-controller/owner":"controller-b:abc"}}}` {
+		t.Errorf("stamp patch = %s", body)
+	}
+	d, _ := cs.AppsV1().Deployments("default").Get(context.Background(), "demo-stable", metav1.GetOptions{})
+	if d.Annotations[OwnerAnnotation] != "controller-b:abc" || *d.Spec.Replicas != 10 {
+		t.Errorf("annotations=%v replicas=%d", d.Annotations, *d.Spec.Replicas)
+	}
+}
+
+func TestConflictIsMapped(t *testing.T) {
+	cs := fake.NewClientset(deployment("demo-canary", 0))
+	cs.PrependReactor("patch", "deployments", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewConflict(schema.GroupResource{Group: "apps", Resource: "deployments"}, "demo-canary", errors.New("the object has been modified"))
+	})
+	err := NewFromClientset(cs).SetReplicas(context.Background(), "default", "demo-canary", 1, "5")
+	if !errors.Is(err, ErrConflict) {
+		t.Errorf("err = %v, want ErrConflict", err)
+	}
+}
+
+func lastPatch(t *testing.T, cs *fake.Clientset) string {
+	t.Helper()
+	var body string
+	for _, a := range cs.Actions() {
+		if p, ok := a.(k8stesting.PatchAction); ok {
+			body = string(p.GetPatch())
+		}
+	}
+	if body == "" {
+		t.Fatal("no patch was sent")
+	}
+	return body
 }
 
 func TestReadyAt(t *testing.T) {

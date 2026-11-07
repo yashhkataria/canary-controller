@@ -9,7 +9,10 @@ const (
 	subresourceScale = "scale"
 )
 
-const RolloutLabel = "rollout-id"
+const (
+	RolloutLabel    = "rollout-id"
+	OwnerAnnotation = "canary-controller/owner"
+)
 
 const (
 	stableSuffix = "-stable"

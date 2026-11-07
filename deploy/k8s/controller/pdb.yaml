@@ -1,0 +1,12 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: controller
+  namespace: canary-system
+  labels:
+    app: controller
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: controller

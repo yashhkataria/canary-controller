@@ -8,6 +8,7 @@ type Client struct {
 
 type DeploymentStatus struct {
 	Name               string
+	ResourceVersion    string
 	Container          string
 	Image              string
 	RolloutLabel       string

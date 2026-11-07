@@ -3,11 +3,14 @@ package rollout
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/yashhkataria/canary-controller/internal/k8s"
+	"github.com/yashhkataria/canary-controller/internal/lock"
+	"github.com/yashhkataria/canary-controller/internal/metrics"
 )
 
 type Phase string
@@ -89,8 +92,9 @@ type Store interface {
 
 type Cluster interface {
 	Status(ctx context.Context, namespace, name, container string) (k8s.DeploymentStatus, error)
-	SetReplicas(ctx context.Context, namespace, name string, replicas int32) error
-	SetImage(ctx context.Context, namespace, name, container, image string, labels map[string]string) error
+	SetReplicas(ctx context.Context, namespace, name string, replicas int32, resourceVersion string) error
+	SetImage(ctx context.Context, namespace, name, container, image string, labels map[string]string, resourceVersion string) error
+	Stamp(ctx context.Context, namespace, name string, annotations map[string]string) error
 }
 
 type Analyzer interface {
@@ -105,6 +109,10 @@ type Engine struct {
 	interval time.Duration
 	now      func() time.Time
 	logger   *slog.Logger
+	locker   *lock.Client
+	metrics  *metrics.Controller
+	mu       sync.Mutex
+	held     map[bson.ObjectID]*heldLock
 }
 
 type EngineOptions struct {
@@ -112,6 +120,15 @@ type EngineOptions struct {
 	Interval time.Duration
 	Logger   *slog.Logger
 	Now      func() time.Time
+	Locker   *lock.Client
+	Metrics  *metrics.Controller
+}
+
+type heldLock struct {
+	lock   *lock.Lock
+	ctx    context.Context
+	cancel context.CancelFunc
+	done   chan struct{}
 }
 
 type desiredState struct {

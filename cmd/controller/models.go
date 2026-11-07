@@ -15,4 +15,5 @@ type Config struct {
 	EngineInterval time.Duration
 	Kubeconfig     string
 	Owner          string
+	LockTTL        time.Duration
 }

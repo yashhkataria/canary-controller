@@ -26,6 +26,7 @@ func TestLoadConfig(t *testing.T) {
 				LogLevel:       slog.LevelInfo,
 				EngineInterval: 2 * time.Second,
 				Owner:          defaultOwner,
+				LockTTL:        15 * time.Second,
 			},
 		},
 		{
@@ -34,11 +35,13 @@ func TestLoadConfig(t *testing.T) {
 				envPort: "9000", envMongoURI: "mongodb://localhost:27017", envMongoDatabase: "test",
 				envPrometheusURL: "https://prom.example:9090", envRedisAddr: "localhost:6379", envLogLevel: "debug",
 				envEngineInterval: "5s", envKubeconfig: "/tmp/kc", envPodName: "controller-abc", envHostname: "ignored",
+				envLockTTL: "30s",
 			},
 			want: Config{
 				Port: "9000", MongoURI: "mongodb://localhost:27017", MongoDatabase: "test",
 				PrometheusURL: "https://prom.example:9090", RedisAddr: "localhost:6379", LogLevel: slog.LevelDebug,
 				EngineInterval: 5 * time.Second, Kubeconfig: "/tmp/kc", Owner: "controller-abc",
+				LockTTL: 30 * time.Second,
 			},
 		},
 		{name: "port not a number", env: map[string]string{envPort: "http"}, wantErr: envPort},
@@ -51,6 +54,9 @@ func TestLoadConfig(t *testing.T) {
 		{name: "engine interval not a duration", env: map[string]string{envEngineInterval: "2"}, wantErr: envEngineInterval},
 		{name: "engine interval too fast", env: map[string]string{envEngineInterval: "100ms"}, wantErr: envEngineInterval},
 		{name: "engine interval too slow", env: map[string]string{envEngineInterval: "2m"}, wantErr: envEngineInterval},
+		{name: "lock ttl not a duration", env: map[string]string{envLockTTL: "15"}, wantErr: envLockTTL},
+		{name: "lock ttl too short", env: map[string]string{envLockTTL: "1s"}, wantErr: envLockTTL},
+		{name: "lock ttl too long", env: map[string]string{envLockTTL: "1h"}, wantErr: envLockTTL},
 		{name: "several errors at once", env: map[string]string{envPort: "x", envRedisAddr: "redis"}, wantErr: envRedisAddr},
 	}
 	for _, tt := range tests {

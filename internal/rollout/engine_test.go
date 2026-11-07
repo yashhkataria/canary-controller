@@ -135,6 +135,30 @@ func TestCanaryRelabelledForEachRollout(t *testing.T) {
 	}
 }
 
+func TestKubernetesConflictIsRetriedNextTick(t *testing.T) {
+	h := newHarness(t, []int{10, 50, 100})
+	h.enforceResourceVersions()
+	racing := &pausingCluster{Cluster: k8s.NewFromClientset(h.cs), during: h.markReady}
+	h.engine = NewEngine(h.store, racing, h.analyzer, EngineOptions{
+		Owner: "controller-0", Logger: h.engine.logger, Now: func() time.Time { return h.now },
+	})
+
+	h.tick()
+	before := h.rollout()
+	err := h.engine.Reconcile(context.Background(), before)
+	if !errors.Is(err, k8s.ErrConflict) {
+		t.Fatalf("patch racing a status update: err = %v, want k8s.ErrConflict", err)
+	}
+	if r := h.rollout(); r.Phase != before.Phase || r.Version != before.Version {
+		t.Errorf("a refused patch changed the rollout: phase %s -> %s", before.Phase, r.Phase)
+	}
+
+	h.tick()
+	if _, img := h.deployment("demo-canary"); img != "demo:v2" {
+		t.Errorf("next tick did not retry: canary image = %s", img)
+	}
+}
+
 func TestShortStepsPromoteFromPartialWeight(t *testing.T) {
 	h := newHarness(t, []int{10, 50})
 	h.runUntil(PhaseSucceeded, 80)

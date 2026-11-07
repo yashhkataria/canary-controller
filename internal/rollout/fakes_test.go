@@ -2,9 +2,11 @@ package rollout
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -13,8 +15,10 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 
@@ -136,6 +140,9 @@ type harness struct {
 	engine   *Engine
 	analyzer *scriptedAnalyzer
 	now      time.Time
+	rvMu     sync.Mutex
+	rv       map[string]int
+	rejected int
 	id       bson.ObjectID
 }
 
@@ -308,4 +315,69 @@ func (h *harness) runUntil(phase Phase, maxTicks int) Rollout {
 
 func fmtSscan(patch string, n *int32) (int, error) {
 	return fmt.Sscanf(strings.TrimSpace(patch), `{"spec":{"replicas":%d}}`, n)
+}
+
+func (h *harness) enforceResourceVersions() {
+	h.rv = map[string]int{"demo-stable": 1, "demo-canary": 1}
+	h.cs.PrependReactor("get", "deployments", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		name := a.(k8stesting.GetAction).GetName()
+		obj, err := h.cs.Tracker().Get(deploymentsGVR, "default", name)
+		if err != nil {
+			return true, nil, err
+		}
+		d := obj.(*appsv1.Deployment).DeepCopy()
+		h.rvMu.Lock()
+		d.ResourceVersion = strconv.Itoa(h.rv[name])
+		h.rvMu.Unlock()
+		return true, d, nil
+	})
+	h.cs.PrependReactor("update", "deployments", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		if a.GetSubresource() == "status" {
+			h.bumpRV(a.(k8stesting.UpdateAction).GetObject().(*appsv1.Deployment).Name)
+		}
+		return false, nil, nil
+	})
+	h.cs.PrependReactor("patch", "deployments", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		p := a.(k8stesting.PatchAction)
+		var body struct {
+			Metadata struct {
+				ResourceVersion string `json:"resourceVersion"`
+			} `json:"metadata"`
+		}
+		_ = json.Unmarshal(p.GetPatch(), &body)
+		h.rvMu.Lock()
+		current := strconv.Itoa(h.rv[p.GetName()])
+		h.rvMu.Unlock()
+		if body.Metadata.ResourceVersion != "" && body.Metadata.ResourceVersion != current {
+			h.rejected++
+			return true, nil, apierrors.NewConflict(schema.GroupResource{Group: "apps", Resource: "deployments"}, p.GetName(),
+				fmt.Errorf("resourceVersion %s is stale, current is %s", body.Metadata.ResourceVersion, current))
+		}
+		h.bumpRV(p.GetName())
+		return false, nil, nil
+	})
+}
+
+func (h *harness) bumpRV(name string) {
+	h.rvMu.Lock()
+	h.rv[name]++
+	h.rvMu.Unlock()
+}
+
+type pausingCluster struct {
+	Cluster
+	once   sync.Once
+	during func()
+}
+
+func (p *pausingCluster) pause() { p.once.Do(p.during) }
+
+func (p *pausingCluster) SetReplicas(ctx context.Context, ns, name string, n int32, rv string) error {
+	p.pause()
+	return p.Cluster.SetReplicas(ctx, ns, name, n, rv)
+}
+
+func (p *pausingCluster) SetImage(ctx context.Context, ns, name, ctr, image string, labels map[string]string, rv string) error {
+	p.pause()
+	return p.Cluster.SetImage(ctx, ns, name, ctr, image, labels, rv)
 }

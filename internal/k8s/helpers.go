@@ -19,8 +19,17 @@ func (s DeploymentStatus) ReadyAt(desired int32) bool {
 		s.Available == desired
 }
 
+func withPrecondition(patch map[string]any, resourceVersion string) map[string]any {
+	if resourceVersion != "" {
+		patch["metadata"] = map[string]any{"resourceVersion": resourceVersion}
+	}
+	return patch
+}
+
 func mapError(err error, op string) error {
 	switch {
+	case apierrors.IsConflict(err):
+		return fmt.Errorf("%s: %w", op, ErrConflict)
 	case apierrors.IsNotFound(err):
 		return fmt.Errorf("%s: %w", op, ErrNotFound)
 	case apierrors.IsForbidden(err):

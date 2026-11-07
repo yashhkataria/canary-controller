@@ -11,9 +11,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/redis/go-redis/v9"
+
 	"github.com/yashhkataria/canary-controller/internal/analysis"
 	"github.com/yashhkataria/canary-controller/internal/api"
 	"github.com/yashhkataria/canary-controller/internal/k8s"
+	"github.com/yashhkataria/canary-controller/internal/lock"
+	"github.com/yashhkataria/canary-controller/internal/metrics"
 	"github.com/yashhkataria/canary-controller/internal/rollout"
 	"github.com/yashhkataria/canary-controller/internal/store"
 )
@@ -55,6 +59,8 @@ func run() error {
 	}
 	logger.Info("connected to mongodb", "database", cfg.MongoDatabase)
 
+	m := metrics.New()
+
 	kc, err := k8s.New(cfg.Kubeconfig)
 	if err != nil {
 		return err
@@ -63,10 +69,27 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	rdb := redis.NewClient(&redis.Options{
+		Addr:         cfg.RedisAddr,
+		DialTimeout:  redisTimeout,
+		ReadTimeout:  redisTimeout,
+		WriteTimeout: redisTimeout,
+	})
+	defer func() { _ = rdb.Close() }()
+	pingCtx, cancelPing := context.WithTimeout(ctx, redisTimeout)
+	if err := rdb.Ping(pingCtx).Err(); err != nil {
+		logger.Warn("redis unreachable; rollouts pause until it is back", "addr", cfg.RedisAddr, "err", err)
+	} else {
+		logger.Info("connected to redis", "addr", cfg.RedisAddr)
+	}
+	cancelPing()
+
 	engine := rollout.NewEngine(st, kc, prom, rollout.EngineOptions{
 		Owner:    cfg.Owner,
 		Interval: cfg.EngineInterval,
 		Logger:   logger,
+		Locker:   lock.New(rdb, cfg.Owner, cfg.LockTTL),
+		Metrics:  m,
 	})
 	engineDone := make(chan struct{})
 	go func() {
@@ -76,7 +99,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              net.JoinHostPort("", cfg.Port),
-		Handler:           api.New(st, logger).Handler(),
+		Handler:           api.New(st, logger, m.Registry).Handler(),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,

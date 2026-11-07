@@ -13,6 +13,7 @@ const (
 	envKubeconfig     = "KUBECONFIG"
 	envPodName        = "POD_NAME"
 	envHostname       = "HOSTNAME"
+	envLockTTL        = "LOCK_TTL"
 )
 
 const (
@@ -24,11 +25,15 @@ const (
 	defaultLogLevel       = "info"
 	defaultEngineInterval = "2s"
 	defaultOwner          = "controller"
+	defaultLockTTL        = "15s"
 )
 
 const (
 	minEngineInterval = 500 * time.Millisecond
 	maxEngineInterval = time.Minute
+	minLockTTL        = 3 * time.Second
+	maxLockTTL        = 5 * time.Minute
+	redisTimeout      = 2 * time.Second
 )
 
 const (

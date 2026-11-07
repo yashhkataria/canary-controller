@@ -57,6 +57,15 @@ func writeError(w http.ResponseWriter, code int, msg string, fields map[string]s
 	writeJSON(w, code, errorResponse{Error: msg, Fields: fields})
 }
 
+func rolloutIDOf(path, location string) string {
+	for _, p := range []string{path, location} {
+		if m := rolloutIDPattern.FindStringSubmatch(p); m != nil {
+			return m[1]
+		}
+	}
+	return ""
+}
+
 func now() time.Time {
 	return time.Now().UTC().Truncate(time.Millisecond)
 }

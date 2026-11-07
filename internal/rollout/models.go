@@ -125,6 +125,7 @@ type EngineOptions struct {
 }
 
 type heldLock struct {
+	app    string
 	lock   *lock.Lock
 	ctx    context.Context
 	cancel context.CancelFunc

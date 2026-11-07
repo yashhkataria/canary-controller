@@ -1,0 +1,15 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: controller
+  namespace: canary-system
+  labels:
+    app: controller
+spec:
+  selector:
+    matchLabels:
+      app: controller
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 5s

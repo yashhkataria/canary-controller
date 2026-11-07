@@ -79,4 +79,8 @@ replica-id:token values), engine drives only locked rollouts (sticky,
 renew every ttl/3, stop at once on loss, release on finish/shutdown,
 OwnerChanged events), internal/metrics lock metrics, 2 replicas + PDB,
 Kubernetes fencing (resourceVersion preconditions + owner stamp on acquire).
-Next: Phase 7, observability.
+Phase 7 done: controller metrics (rollouts, duration, checks, active,
+canary weight, locks) with every known label pre-created at 0, controller
+PodMonitor, owner/rollout_id on log lines, Grafana dashboard as a sidecar
+ConfigMap, rollout alerts, optional Gmail email via git-ignored values.
+Next: Phase 8, load tests and measured results.

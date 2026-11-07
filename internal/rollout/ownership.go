@@ -41,7 +41,7 @@ func (e *Engine) claim(base context.Context, r Rollout) (context.Context, bool) 
 	}
 
 	ctx, cancel := context.WithCancel(base)
-	h = &heldLock{lock: l, ctx: ctx, cancel: cancel, done: make(chan struct{})}
+	h = &heldLock{app: r.App, lock: l, ctx: ctx, cancel: cancel, done: make(chan struct{})}
 	e.mu.Lock()
 	e.held[r.ID] = h
 	e.metrics.LocksHeld.Set(float64(len(e.held)))
@@ -83,6 +83,7 @@ func (e *Engine) keepRenewing(id bson.ObjectID, h *heldLock) {
 
 func (e *Engine) forget(id bson.ObjectID, h *heldLock) {
 	h.cancel()
+	e.metrics.CanaryWeight.DeleteLabelValues(h.app)
 	e.mu.Lock()
 	if e.held[id] == h {
 		delete(e.held, id)
@@ -102,6 +103,7 @@ func (e *Engine) release(id bson.ObjectID) {
 	}
 	h.cancel()
 	<-h.done
+	e.metrics.CanaryWeight.DeleteLabelValues(h.app)
 
 	ok, err := h.lock.Release(context.Background())
 	switch {

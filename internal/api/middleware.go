@@ -33,13 +33,17 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		if quietPaths[r.URL.Path] {
 			level = slog.LevelDebug
 		}
-		logging.From(r.Context()).Log(r.Context(), level, "request",
+		attrs := []any{
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", rec.statusCode(),
 			"bytes", rec.bytes,
 			"duration_ms", time.Since(start).Milliseconds(),
-		)
+		}
+		if id := rolloutIDOf(r.URL.Path, rec.Header().Get("Location")); id != "" {
+			attrs = append(attrs, "rollout_id", id)
+		}
+		logging.From(r.Context()).Log(r.Context(), level, "request", attrs...)
 	})
 }
 

@@ -45,6 +45,10 @@ prometheus:
         memory: 2Gi
 
 grafana:
+  grafana.ini:
+    auth.anonymous:
+      enabled: true
+      org_role: Viewer
   resources:
     requests:
       cpu: 50m

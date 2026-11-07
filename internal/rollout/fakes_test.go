@@ -164,7 +164,7 @@ func newHarness(t *testing.T, steps []int, objects ...runtime.Object) *harness {
 	a.MaxWait = Duration(5 * time.Minute)
 	h.store.rollouts[h.id] = Rollout{
 		ID: h.id, Namespace: "default", App: "demo", CanaryImage: "demo:v2",
-		Steps: steps, Phase: PhasePending, Analysis: a, Active: true, Version: 1,
+		Steps: steps, Phase: PhasePending, Analysis: a, Active: true, Version: 1, CreatedAt: h.now,
 	}
 	h.analyzer = &scriptedAnalyzer{fallback: VerdictPass}
 	h.engine = NewEngine(h.store, k8s.NewFromClientset(h.cs), h.analyzer, EngineOptions{

@@ -19,6 +19,7 @@ spec:
           annotations:
             summary: "demo {{ $labels.track }}: {{ $value | humanizePercentage }} of requests fail"
             description: "More than 5% of GET / requests on the {{ $labels.track }} track returned 5xx for 1 minute."
+            runbook_url: "https://github.com/yashhkataria/canary-controller/blob/main/docs/runbook.md#demohigherrorrate-and-demohighlatency"
         - alert: DemoHighLatency
           expr: |
             histogram_quantile(0.99,
@@ -30,6 +31,7 @@ spec:
           annotations:
             summary: "demo {{ $labels.track }}: p99 latency {{ $value | humanizeDuration }}"
             description: "p99 latency of GET / on the {{ $labels.track }} track has been above 500 ms for 1 minute."
+            runbook_url: "https://github.com/yashhkataria/canary-controller/blob/main/docs/runbook.md#demohigherrorrate-and-demohighlatency"
         - alert: DemoStableDegraded
           expr: |
             kube_deployment_status_replicas_available{namespace="default",deployment="demo-stable"}
@@ -40,6 +42,7 @@ spec:
           annotations:
             summary: "demo-stable has {{ $value }} available pods, fewer than desired"
             description: "demo-stable has had fewer available pods than desired for 2 minutes."
+            runbook_url: "https://github.com/yashhkataria/canary-controller/blob/main/docs/runbook.md#demostabledegraded"
         - alert: DemoTargetDown
           expr: up{job="default/demo"} == 0
           for: 1m
@@ -48,3 +51,4 @@ spec:
           annotations:
             summary: "Prometheus cannot scrape demo pod {{ $labels.pod }}"
             description: "The /metrics endpoint of {{ $labels.pod }} has been unreachable for 1 minute."
+            runbook_url: "https://github.com/yashhkataria/canary-controller/blob/main/docs/runbook.md#demotargetdown"

@@ -314,3 +314,16 @@ func TestStaleWriterAfterTakeoverIsFenced(t *testing.T) {
 		t.Errorf("new owner's own patch: canary image=%s rejected=%d; want demo:v2 and no new rejections", img, h.rejected)
 	}
 }
+
+func TestWeightSeriesRemovedWhenOwnershipEnds(t *testing.T) {
+	h := newHarness(t, []int{10, 50, 100})
+	a := h.replica("controller-a", newRedisClient(t), 5*time.Second)
+	h.driveWith(a, PhaseAnalyzing, 30)
+	if n := testutil.CollectAndCount(a.metrics.CanaryWeight); n != 1 {
+		t.Fatalf("owner reports %d weight series, want 1", n)
+	}
+	a.engine.ReleaseAll()
+	if n := testutil.CollectAndCount(a.metrics.CanaryWeight); n != 0 {
+		t.Errorf("former owner still reports %d weight series", n)
+	}
+}

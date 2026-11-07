@@ -2,7 +2,7 @@
 
 A canary deployment controller for Kubernetes, written in Go. It shifts traffic to a new version in stages, checks Prometheus error rate and p99 latency after each stage, and promotes or rolls back automatically.
 
-> **Status:** work in progress. Phases 0–6 (project setup, demo app, local cluster, controller API and store, rollout engine, automated analysis and rollback, high availability) are done; see the roadmap below.
+> **Status:** work in progress. Phases 0–7 (project setup, demo app, local cluster, controller API and store, rollout engine, automated analysis and rollback, high availability, observability) are done; see the roadmap below.
 
 ## How it works
 
@@ -25,7 +25,7 @@ Go · Kubernetes (client-go) · Docker · MongoDB · Redis · Prometheus · Graf
 - [x] Phase 4: rollout engine
 - [x] Phase 5: automated analysis and rollback
 - [x] Phase 6: high availability with Redis locks
-- [ ] Phase 7: observability
+- [x] Phase 7: observability
 - [ ] Phase 8: load tests and measured results
 - [ ] Phase 9: deployment on GKE
 - [ ] Phase 10: CI and the full README
@@ -84,6 +84,35 @@ curl -s -X POST localhost:8081/v1/rollouts/<id>/promote
 The controller runs as 2 replicas. Each active rollout is driven by one of them at a time (a Redis lock per rollout); the rollout's `owner` field and its `OwnerChanged` events show which. If the owner stops, the other takes over: at once on a clean shutdown, within `LOCK_TTL` (15 s) after a crash.
 
 Abort rolls back (stable to 10 first, then canary to 0); promote skips the remaining steps. Both return 202, or 409 when the rollout's phase doesn't allow it. Watch it happen with `kubectl get deploy -l app=demo -w`.
+
+### Watching rollouts in Grafana
+
+```bash
+make grafana
+```
+
+Open http://localhost:3000 and pick **Dashboards → Canary rollouts** (or go straight to http://localhost:3000/d/canary-rollouts). Locally no login is needed (read-only anonymous access). The dashboard is deployed with the cluster by `make deploy`; `make grafana` only opens the tunnel to view it. Edit the dashboard in `deploy/monitoring/dashboards/canary-rollouts.json`, not in Grafana's UI.
+
+### Email alerts (optional)
+
+Alertmanager can email you the `Canary*` and `Demo*` alerts (for example `CanaryRolledBack`) through Gmail's SMTP server. Your address and password never go into the repo.
+
+1. In your Google account, turn on 2-Step Verification, then create an **App Password** (Security → App passwords).
+2. Store it as a Kubernetes Secret. This reads it without echoing it or saving it in your shell history:
+
+   ```bash
+   read -s APP_PW && kubectl -n monitoring create secret generic alertmanager-smtp --from-literal=password="$APP_PW" && unset APP_PW
+   ```
+
+3. Create your local settings file (git-ignored) and replace `YOUR_GMAIL_ADDRESS` (the sender) and `YOUR_EMAIL_ADDRESS` (the recipient):
+
+   ```bash
+   cp deploy/monitoring/values.local.example.yaml deploy/monitoring/values.local.yaml
+   ```
+
+4. Apply it with `make deploy`. Emails are only sent while the cluster is running.
+
+When an alert arrives, follow [docs/runbook.md](docs/runbook.md): each alert's email links to its section, and `CanaryRolledBack` names the app and links to its latest rollout and to the dashboard filtered to it.
 
 ## Configuration
 

@@ -3,6 +3,7 @@ package rollout
 import (
 	"context"
 	"fmt"
+	"time"
 )
 
 func (e *Engine) analyze(ctx context.Context, r Rollout) error {
@@ -46,6 +47,14 @@ func (e *Engine) analyze(ctx context.Context, r Rollout) error {
 	event := checkEvent(r, check, sc)
 	step, weight := r.CurrentStep+1, r.Steps[r.CurrentStep]
 
+	if err := e.applyCheck(ctx, r, check, sc, event, now, step, weight); err != nil {
+		return err
+	}
+	e.metrics.AnalysisChecks.WithLabelValues(string(check.Verdict)).Inc()
+	return nil
+}
+
+func (e *Engine) applyCheck(ctx context.Context, r Rollout, check LastCheck, sc StepChecks, event Event, now time.Time, step, weight int) error {
 	switch {
 	case sc.Failures >= r.Analysis.FailureLimit:
 		return e.beginRollback(ctx, r, fmt.Sprintf("step %d (%d%%) failed: %s", step, weight, check.Reason), event)

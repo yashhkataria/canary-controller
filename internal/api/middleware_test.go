@@ -92,3 +92,40 @@ func findLog(t *testing.T, logs, msg string) map[string]any {
 	t.Fatalf("no log line with msg %q in:\n%s", msg, logs)
 	return nil
 }
+
+func TestRequestLogCarriesRolloutID(t *testing.T) {
+	_, h, logs := newTestServer(t)
+	created := mustCreateRollout(t, h, validBody(""))
+	if line := findLog(t, logs.String(), "request"); line["rollout_id"] != created.ID.Hex() {
+		t.Errorf("create request log rollout_id = %v, want %s (from the Location header)", line["rollout_id"], created.ID.Hex())
+	}
+
+	logs.Reset()
+	send(t, h, http.MethodGet, "/v1/rollouts/"+created.ID.Hex()+"/events", "", nil)
+	if line := findLog(t, logs.String(), "request"); line["rollout_id"] != created.ID.Hex() {
+		t.Errorf("events request log rollout_id = %v", line["rollout_id"])
+	}
+
+	logs.Reset()
+	send(t, h, http.MethodGet, "/v1/rollouts?app=demo", "", nil)
+	if line := findLog(t, logs.String(), "request"); line["rollout_id"] != nil {
+		t.Errorf("list request should not carry a rollout_id, got %v", line["rollout_id"])
+	}
+}
+
+func TestRolloutIDOf(t *testing.T) {
+	id := "6aef5c23a9cb6bdf1ea73adf"
+	tests := map[[2]string]string{
+		{"/v1/rollouts/" + id, ""}:                   id,
+		{"/v1/rollouts/" + id + "/abort", ""}:        id,
+		{"/v1/create-rollout", "/v1/rollouts/" + id}: id,
+		{"/v1/rollouts", ""}:                         "",
+		{"/v1/rollouts/not-an-id", ""}:               "",
+		{"/v1/rollouts/" + id + "x", ""}:             "",
+	}
+	for in, want := range tests {
+		if got := rolloutIDOf(in[0], in[1]); got != want {
+			t.Errorf("rolloutIDOf(%q, %q) = %q, want %q", in[0], in[1], got, want)
+		}
+	}
+}

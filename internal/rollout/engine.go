@@ -58,6 +58,10 @@ func (e *Engine) Tick(ctx context.Context) {
 		e.logger.Warn("list active rollouts", "err", err)
 		return
 	}
+	e.metrics.ActiveRollouts.Set(float64(len(active)))
+	for _, r := range active {
+		e.metrics.TrackApp(r.Namespace, r.App)
+	}
 
 	if e.locker != nil {
 		e.releaseFinished(active)

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/yashhkataria/canary-controller/internal/logging"
+	"github.com/yashhkataria/canary-controller/internal/metrics"
 )
 
 func (e *Engine) save(ctx context.Context, r Rollout, mutate func(*Rollout), eventType, message string, before ...Event) error {
@@ -54,7 +55,7 @@ func (e *Engine) beginPromotion(ctx context.Context, r Rollout, message string, 
 
 func (e *Engine) finish(ctx context.Context, r Rollout, phase Phase, reason, eventType, message string) error {
 	now := e.now()
-	return e.save(ctx, r, func(x *Rollout) {
+	err := e.save(ctx, r, func(x *Rollout) {
 		x.Phase = phase
 		x.Active = false
 		x.Reason = reason
@@ -62,4 +63,14 @@ func (e *Engine) finish(ctx context.Context, r Rollout, phase Phase, reason, eve
 		x.StepStartedAt = nil
 		x.WaitingSince = nil
 	}, eventType, message)
+	if err != nil {
+		return err
+	}
+	result := metrics.ResultRolledBack
+	if phase == PhaseSucceeded {
+		result = metrics.ResultSucceeded
+	}
+	e.metrics.RolloutsTotal.WithLabelValues(r.Namespace, r.App, result).Inc()
+	e.metrics.RolloutDuration.WithLabelValues(result).Observe(now.Sub(r.CreatedAt).Seconds())
+	return nil
 }

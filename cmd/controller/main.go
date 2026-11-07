@@ -34,7 +34,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel})).With("owner", cfg.Owner)
 	slog.SetDefault(logger)
 	logger.Info("starting controller", cfg.logValue())
 

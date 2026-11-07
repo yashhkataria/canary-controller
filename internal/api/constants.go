@@ -27,6 +27,7 @@ const (
 var (
 	namePattern      = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
 	requestIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	rolloutIDPattern = regexp.MustCompile(`^/v1/rollouts/([0-9a-f]{24})(?:/|$)`)
 )
 
 var quietPaths = map[string]bool{

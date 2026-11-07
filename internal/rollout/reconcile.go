@@ -97,6 +97,7 @@ func (e *Engine) converge(ctx context.Context, r Rollout, want desiredState) (bo
 	if err != nil {
 		return false, err
 	}
+	e.metrics.CanaryWeight.WithLabelValues(r.App).Set(float64(canary.Ready) * 100 / TotalReplicas)
 	ns, stableName, canaryName := r.Namespace, k8s.StableName(r.App), k8s.CanaryName(r.App)
 
 	switch {

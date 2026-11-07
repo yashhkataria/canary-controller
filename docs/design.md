@@ -220,6 +220,37 @@ What remains: a stale write that reached the API server before the takeover stam
 
 Background reading: Martin Kleppmann, "How to do distributed locking".
 
+## Observability
+
+### Controller metrics
+
+Every replica exposes these on `/metrics`; a PodMonitor (`deploy/k8s/controller/podmonitor.yaml`) scrapes both every 5 s.
+
+| Metric | Type | Labels | Recorded when |
+| --- | --- | --- | --- |
+| `canary_rollouts_total` | counter | `rollout_namespace`, `app`, `result` (`succeeded`, `rolled_back`) | a rollout finishes, after its final version-guarded write succeeds (so exactly once) |
+| `canary_rollout_duration_seconds` | histogram | `result` | same moment: `finishedAt − createdAt` (buckets 30 s to 1 h) |
+| `canary_analysis_checks_total` | counter | `verdict` (`pass`, `fail`, `inconclusive`) | each check whose write succeeded |
+| `canary_active_rollouts` | gauge | | each scan: active rollouts in MongoDB (every replica reports the same number; dashboards take the max) |
+| `canary_weight_percent` | gauge | `app` | each reconcile by the rollout's owner: ready canary pods ÷ 10 × 100 (the actual share, not the target). The owner deletes the series when it releases or loses the lock |
+| `canary_lock_acquisitions_total` | counter | | a rollout lock is won |
+| `canary_lock_losses_total` | counter | `reason` (`renew_rejected`, `renew_error`) | a held lock is lost |
+| `canary_lock_released_total`, `canary_locks_held`, `canary_lock_errors_total{op}` | | | see High availability |
+
+Every known label value is created at 0 when the controller starts, and each app's two outcome series are created at 0 as soon as a replica sees one of its rollouts active. A labelled counter otherwise comes into existence at its first increment, already at 1, and `increase()` / `rate()` see no change: the first rollback after every restart would never raise an alert or show on the dashboard. (A rollout that ends within its first scan can still be missed; those are configuration errors such as a missing Deployment.)
+
+Metric labels never use names Prometheus sets from the scrape target (`namespace`, `pod`, `job`, `instance`, …): on a clash Prometheus keeps the target's value and renames ours to `exported_<name>`. That is why the rollout's namespace is `rollout_namespace`; `namespace` on these series is the controller's own (`canary-system`).
+
+### Logs
+
+JSON via `log/slog`. Every line carries `owner` (the replica's pod name). Every line about a rollout also carries `rollout_id`: engine, lock, check and abort/promote lines, and request-log lines for `/v1/rollouts/{id}…` paths or a create whose `Location` names the new rollout.
+
+### Dashboard and alerts
+
+`deploy/monitoring/dashboards/canary-rollouts.json` is shipped as a ConfigMap labelled `grafana_dashboard: "1"`; the kube-prometheus-stack Grafana sidecar loads it. It is provisioned from the repo, so edits in Grafana's UI are not saved back. Panels: requests per second, error rate and p99 by track; canary weight over time; rollout outcomes; active rollouts; checks by verdict; rollout duration; locks per replica. Locally Grafana allows anonymous read-only (Viewer) access.
+
+Alert rules (`deploy/k8s/controller/alerts.yaml`): `CanaryRolledBack` (per app: a rollout of `rollout_namespace/app` rolled back in the last 5 minutes; its description links to that app's latest rollout in the API and to the dashboard filtered to the app), `CanaryControllerDown` (no controller scraped for 2 minutes), `CanaryLockLosses` (more than 2 lock losses in 10 minutes), alongside the demo app's own rules. Every alert has a `runbook_url` pointing at its section of `docs/runbook.md`, the step-by-step guide for whoever receives it. Alertmanager emails `Canary*` and `Demo*` alerts through an SMTP server when a git-ignored `deploy/monitoring/values.local.yaml` is present (see README); the SMTP password lives in the Kubernetes Secret `monitoring/alertmanager-smtp`, never in the repo.
+
 ## REST API
 
 | Method | Path | Does |

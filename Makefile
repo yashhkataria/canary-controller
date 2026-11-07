@@ -11,6 +11,7 @@ KUBE_CONTEXT ?= kind-$(CLUSTER)
 KUBECTL := kubectl --context $(KUBE_CONTEXT)
 
 CHART_VERSION := 92.10.1
+LOCAL_VALUES := deploy/monitoring/values.local.yaml
 RATE ?= 50
 DURATION ?= 10m
 
@@ -48,7 +49,9 @@ deploy: ## Install monitoring, MongoDB, Redis, the demo app and the controller
 	helm repo add prometheus-community https://prometheus-community.github.io/helm-charts --force-update
 	helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
 		--kube-context $(KUBE_CONTEXT) --namespace monitoring --create-namespace \
-		--version $(CHART_VERSION) --values deploy/monitoring/values.yaml --wait --timeout 10m
+		--version $(CHART_VERSION) --values deploy/monitoring/values.yaml \
+		$(if $(wildcard $(LOCAL_VALUES)),--values $(LOCAL_VALUES)) --wait --timeout 10m
+	$(KUBECTL) apply -k deploy/monitoring/dashboards
 	$(KUBECTL) apply -k deploy/k8s/infra
 	$(KUBECTL) apply -k deploy/k8s/demo
 	$(KUBECTL) -n canary-system rollout status statefulset/mongodb --timeout 5m

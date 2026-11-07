@@ -1,0 +1,40 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: controller
+  namespace: canary-system
+  labels:
+    app: controller
+spec:
+  groups:
+    - name: canary-controller
+      rules:
+        - alert: CanaryRolledBack
+          expr: sum by (rollout_namespace, app) (increase(canary_rollouts_total{result="rolled_back"}[5m])) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: "Rollout of {{ $labels.rollout_namespace }}/{{ $labels.app }} was rolled back"
+            description: |-
+              The controller rolled back a rollout of {{ $labels.rollout_namespace }}/{{ $labels.app }}. Users are back on the stable version.
+              Latest rollout (reason, last check): make controller, then http://localhost:8081/v1/rollouts?namespace={{ $labels.rollout_namespace }}&app={{ $labels.app }}&limit=1
+              Its timeline: http://localhost:8081/v1/rollouts/<id>/events
+              Dashboard: make grafana, then http://localhost:3000/d/canary-rollouts/canary-rollouts?var-namespace={{ $labels.rollout_namespace }}&var-app={{ $labels.app }}&from=now-1h&to=now
+            runbook_url: "https://github.com/yashhkataria/canary-controller/blob/main/docs/runbook.md#canaryrolledback"
+        - alert: CanaryControllerDown
+          expr: absent(up{job="canary-system/controller"} == 1)
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "No canary controller replica is up"
+            description: "Prometheus has not scraped a healthy controller pod for 2 minutes. Rollouts are not being driven."
+            runbook_url: "https://github.com/yashhkataria/canary-controller/blob/main/docs/runbook.md#canarycontrollerdown"
+        - alert: CanaryLockLosses
+          expr: sum(increase(canary_lock_losses_total[10m])) > 2
+          labels:
+            severity: warning
+          annotations:
+            summary: "Controller replicas keep losing rollout locks"
+            description: "More than 2 lock losses in 10 minutes: replicas pausing, Redis trouble, or LOCK_TTL too short."
+            runbook_url: "https://github.com/yashhkataria/canary-controller/blob/main/docs/runbook.md#canarylocklosses"

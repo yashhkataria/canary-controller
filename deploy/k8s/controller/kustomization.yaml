@@ -6,3 +6,5 @@ resources:
   - deployment.yaml
   - service.yaml
   - pdb.yaml
+  - podmonitor.yaml
+  - alerts.yaml

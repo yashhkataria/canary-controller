@@ -14,8 +14,10 @@ CHART_VERSION := 92.10.1
 LOCAL_VALUES := deploy/monitoring/values.local.yaml
 RATE ?= 50
 DURATION ?= 10m
+IMAGE ?= demo:v2
+RPS ?= 100
 
-.PHONY: help tools test test-unit build-demo build-controller kind-up kind-down deploy controller-reload load load-stop prometheus grafana alertmanager controller
+.PHONY: help tools test test-unit build-demo build-controller kind-up kind-down deploy controller-reload load load-stop reset experiment failover prometheus grafana alertmanager controller
 
 help: ## List available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -73,6 +75,15 @@ load: ## Start steady k6 load on the demo Service (RATE=50 requests/s, DURATION=
 
 load-stop: ## Stop the k6 load
 	$(KUBECTL) -n default delete job k6-steady --ignore-not-found
+
+reset: ## Put demo-stable back on demo:v1 with 10 pods and the canary at 0
+	CLUSTER=$(CLUSTER) KUBE_CONTEXT=$(KUBE_CONTEXT) scripts/reset.sh
+
+experiment: ## Run one measured rollout (IMAGE=demo:v2, RPS=100) and append it to docs/results.csv
+	CLUSTER=$(CLUSTER) KUBE_CONTEXT=$(KUBE_CONTEXT) scripts/experiment.sh $(IMAGE) $(RPS)
+
+failover: ## Delete the owning controller pod mid-rollout (RPS=100, FORCE=1 to kill) and record the takeover
+	CLUSTER=$(CLUSTER) KUBE_CONTEXT=$(KUBE_CONTEXT) scripts/failover.sh $(RPS)
 
 prometheus: ## Open Prometheus on http://localhost:9090
 	$(KUBECTL) -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090:9090

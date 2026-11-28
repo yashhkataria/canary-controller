@@ -22,3 +22,11 @@ export const options = {
 export default function () {
   http.get(`${TARGET}/`, { timeout: '5s' });
 }
+
+export function handleSummary(data) {
+  const reqs = data.metrics.http_reqs ? data.metrics.http_reqs.values.count : 0;
+  const failed = data.metrics.http_req_failed ? data.metrics.http_req_failed.values : { rate: 0, passes: 0 };
+  return {
+    stdout: JSON.stringify({ k6_summary: true, requests: reqs, failed: failed.passes, failed_rate: failed.rate }) + '\n',
+  };
+}

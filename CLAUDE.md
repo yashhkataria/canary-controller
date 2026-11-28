@@ -53,6 +53,7 @@ notes.md entry is missing or incomplete; write it first.
 make help | make tools | make test | make test-unit | make build-demo | make build-controller
 make kind-up | make kind-down | make deploy | make controller-reload | make load | make load-stop
 make prometheus | make grafana | make alertmanager | make controller
+make reset | make experiment | make failover
 Later phases add: make build | make lint
 
 ## Status
@@ -83,4 +84,8 @@ Phase 7 done: controller metrics (rollouts, duration, checks, active,
 canary weight, locks) with every known label pre-created at 0, controller
 PodMonitor, owner/rollout_id on log lines, Grafana dashboard as a sidecar
 ConfigMap, rollout alerts, optional Gmail email via git-ignored values.
-Next: Phase 8, load tests and measured results.
+Phase 8 done: experiment scripts (scripts/reset.sh, experiment.sh,
+failover.sh via kubectl proxy), k6 JSON summary line, make reset |
+experiment | failover, 20 runs in docs/results.csv, medians in
+docs/results.md.
+Next: Phase 9, deployment on GKE.

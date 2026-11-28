@@ -2,7 +2,7 @@
 
 A canary deployment controller for Kubernetes, written in Go. It shifts traffic to a new version in stages, checks Prometheus error rate and p99 latency after each stage, and promotes or rolls back automatically.
 
-> **Status:** work in progress. Phases 0–7 (project setup, demo app, local cluster, controller API and store, rollout engine, automated analysis and rollback, high availability, observability) are done; see the roadmap below.
+> **Status:** work in progress. Phases 0–8 (project setup, demo app, local cluster, controller API and store, rollout engine, automated analysis and rollback, high availability, observability, load tests and measured results) are done; see the roadmap below.
 
 ## How it works
 
@@ -26,7 +26,7 @@ Go · Kubernetes (client-go) · Docker · MongoDB · Redis · Prometheus · Graf
 - [x] Phase 5: automated analysis and rollback
 - [x] Phase 6: high availability with Redis locks
 - [x] Phase 7: observability
-- [ ] Phase 8: load tests and measured results
+- [x] Phase 8: load tests and measured results
 - [ ] Phase 9: deployment on GKE
 - [ ] Phase 10: CI and the full README
 
@@ -50,7 +50,7 @@ Grafana's login is `admin`; read the password with:
 kubectl --context kind-canary -n monitoring get secret monitoring-grafana -o jsonpath='{.data.admin-password}' | base64 -d
 ```
 
-Alerts for the demo app (error rate, p99 latency, stable capacity, scrape failures) are in `deploy/k8s/demo/alerts.yaml` and show up in Prometheus and Alertmanager. Alertmanager has no notification receiver yet, so alerts are visible in its UI but not sent anywhere.
+Alerts for the demo app (error rate, p99 latency, stable capacity, scrape failures) are in `deploy/k8s/demo/alerts.yaml` and show up in Prometheus and Alertmanager. They are only sent anywhere if you set up email (below).
 
 ### Using the controller API
 
@@ -114,6 +114,20 @@ Alertmanager can email you the `Canary*` and `Demo*` alerts (for example `Canary
 
 When an alert arrives, follow [docs/runbook.md](docs/runbook.md): each alert's email links to its section, and `CanaryRolledBack` names the app and links to its latest rollout and to the dashboard filtered to it.
 
+### Measuring rollouts
+
+Each command resets the demo app, runs k6, does one rollout, prints what it measured and appends a row to `docs/results.csv`:
+
+```bash
+make experiment IMAGE=demo:v2-bad RPS=100
+```
+
+```bash
+make failover
+```
+
+`make reset` only puts the demo app back (stable on `demo:v1` with 10 pods, canary at 0). Medians of 5 runs each, at 100 RPS on kind, are in [docs/results.md](docs/results.md): bad and slow releases are rolled back about 20 s after the canary is ready (about 1.5% of requests failed in that window), healthy rollouts finish in about 3.7 minutes with 0 failed requests, and the other controller replica takes over a rollout about 6 s after its owner is deleted, with 0 failed requests.
+
 ## Configuration
 
 ### Controller (`cmd/controller`)
@@ -154,6 +168,19 @@ Metrics: `http_requests_total{track, code}` and `http_request_duration_seconds{t
 | `DURATION` | How long `make load` runs | `10m` |
 | `CLUSTER` | kind cluster name | `canary` |
 | `KUBE_CONTEXT` | kubectl/Helm context every target uses | `kind-$(CLUSTER)` |
+| `IMAGE` | Image `make experiment` rolls out | `demo:v2` |
+| `RPS` | Requests per second for `make experiment` and `make failover` | `100` |
+
+### Experiment scripts (`scripts/`)
+
+| Env var | Meaning | Default |
+| --- | --- | --- |
+| `WARMUP` | Seconds of load before the rollout starts | `30` |
+| `ROLLOUT_TIMEOUT` | Seconds to wait for a rollout to finish before giving up | `1200` |
+| `MID_STEP` | `failover.sh`: seconds into step 2 before deleting the owner pod | `10` |
+| `FORCE` | `failover.sh`: `1` deletes the owner pod with no grace period (a crash) | `0` |
+| `PROXY_PORT` | Local port for `kubectl proxy` | `18001` |
+| `CSV` | File runs are appended to | `docs/results.csv` |
 
 ## License
 

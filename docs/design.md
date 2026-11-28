@@ -147,7 +147,7 @@ Each check is stored as `lastCheck` together with the step's counters (`stepChec
 | minRequests | 50 | Avoids judging on a handful of requests |
 | maxWait | 5 min | Inconclusive cap per step |
 
-These are starting values, not tuned ones; Phase 8 tunes them. Prometheus scrapes every 5 s, so a 1-minute window covers 12 scrapes.
+These are starting values, not tuned ones. Phase 8 measured them as they are (see Experiments); changing them is a separate tuning experiment. Prometheus scrapes every 5 s, so a 1-minute window covers 12 scrapes.
 
 ## Kubernetes access (RBAC)
 
@@ -250,6 +250,25 @@ JSON via `log/slog`. Every line carries `owner` (the replica's pod name). Every 
 `deploy/monitoring/dashboards/canary-rollouts.json` is shipped as a ConfigMap labelled `grafana_dashboard: "1"`; the kube-prometheus-stack Grafana sidecar loads it. It is provisioned from the repo, so edits in Grafana's UI are not saved back. Panels: requests per second, error rate and p99 by track; canary weight over time; rollout outcomes; active rollouts; checks by verdict; rollout duration; locks per replica. Locally Grafana allows anonymous read-only (Viewer) access.
 
 Alert rules (`deploy/k8s/controller/alerts.yaml`): `CanaryRolledBack` (per app: a rollout of `rollout_namespace/app` rolled back in the last 5 minutes; its description links to that app's latest rollout in the API and to the dashboard filtered to the app), `CanaryControllerDown` (no controller scraped for 2 minutes), `CanaryLockLosses` (more than 2 lock losses in 10 minutes), alongside the demo app's own rules. Every alert has a `runbook_url` pointing at its section of `docs/runbook.md`, the step-by-step guide for whoever receives it. Alertmanager emails `Canary*` and `Demo*` alerts through an SMTP server when a git-ignored `deploy/monitoring/values.local.yaml` is present (see README); the SMTP password lives in the Kubernetes Secret `monitoring/alertmanager-smtp`, never in the repo.
+
+## Experiments
+
+`scripts/` runs repeatable measurements against the local cluster; results go to `docs/results.csv` (one row per run) and medians to `docs/results.md`.
+
+| Script | What it does |
+| --- | --- |
+| `reset.sh` | Aborts any active rollout, puts `demo-stable` on `demo:v1` with 10 ready pods and `demo-canary` at 0, waits for the controller to be 2/2 |
+| `experiment.sh IMAGE RPS` | Reset, k6 at RPS with a 30 s warm-up, one rollout of IMAGE with the default analysis settings, then the measurements below |
+| `failover.sh [RPS]` | Reset, k6, a `demo:v2` rollout; 10 s into step 2's analysis it deletes the rollout's owner pod (gracefully, or with `FORCE=1` without a grace period) |
+
+How each number is taken:
+
+- **Detection time:** `StepReady` event of step 1 → `RollingBack` event (both server-side timestamps).
+- **Canary requests and 5xx:** `sum(max_over_time(http_requests_total{…, track="canary", rollout_id="<id>"}[window]))`, with and without `code=~"5.."`, queried 15 s after the rollout finished. Each canary pod is new and carries the rollout's id, so the raw counter is exactly what that rollout's canary served; up to one 5 s scrape before a pod stopped can be missed.
+- **k6 failed rate:** k6's own `http_req_failed` for the whole run, printed as one JSON line by `handleSummary` when the script stops k6 with SIGINT.
+- **Takeover time:** the cluster's clock when the owner pod is deleted → the `OwnerChanged` event naming the old owner. The event gap (old owner's last event → that `OwnerChanged`) is also recorded, but it overstates the outage: an owner writes one event per check, so the gap includes time it was still alive and quiet.
+
+The scripts reach the controller API and Prometheus through `kubectl proxy` (the API server's service proxy), not port-forwards: a port-forward is tied to one pod and dies when the failover test deletes it.
 
 ## REST API
 

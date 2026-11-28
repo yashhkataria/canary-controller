@@ -12,12 +12,13 @@ KUBECTL := kubectl --context $(KUBE_CONTEXT)
 
 CHART_VERSION := 92.10.1
 LOCAL_VALUES := deploy/monitoring/values.local.yaml
+GOLANGCI_LINT_VERSION := v2.15.0
 RATE ?= 50
 DURATION ?= 10m
 IMAGE ?= demo:v2
 RPS ?= 100
 
-.PHONY: help tools test test-unit build-demo build-controller kind-up kind-down deploy controller-reload load load-stop reset experiment failover prometheus grafana alertmanager controller
+.PHONY: help tools test test-unit lint build e2e build-demo build-controller kind-up kind-down deploy controller-reload load load-stop reset experiment failover prometheus grafana alertmanager controller
 
 help: ## List available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -30,6 +31,12 @@ test: ## Run all tests with the race detector (integration tests need Docker)
 
 test-unit: ## Run unit tests only, skipping the Docker-based integration tests
 	go test -race -short ./...
+
+lint: ## Run golangci-lint (formatting and static checks; see .golangci.yml)
+	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./...
+
+build: build-demo build-controller ## Compile all Go packages and build every Docker image
+	go build ./...
 
 build-demo: ## Build demo:v1, demo:v2, demo:v2-bad (20% errors), demo:v2-slow (+800 ms)
 	$(DOCKER) build -f $(DEMO_DOCKERFILE) -t demo:v1 --build-arg VERSION=v1 .
@@ -75,6 +82,9 @@ load: ## Start steady k6 load on the demo Service (RATE=50 requests/s, DURATION=
 
 load-stop: ## Stop the k6 load
 	$(KUBECTL) -n default delete job k6-steady --ignore-not-found
+
+e2e: ## Run the end-to-end check on the kind cluster: demo:v2-bad must roll back, demo:v2 must succeed
+	CLUSTER=$(CLUSTER) KUBE_CONTEXT=$(KUBE_CONTEXT) scripts/e2e.sh
 
 reset: ## Put demo-stable back on demo:v1 with 10 pods and the canary at 0
 	CLUSTER=$(CLUSTER) KUBE_CONTEXT=$(KUBE_CONTEXT) scripts/reset.sh

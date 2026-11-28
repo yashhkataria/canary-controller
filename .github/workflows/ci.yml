@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KIND_VERSION: v0.33.0
+  KUBECTL_VERSION: v1.37.0
+
+jobs:
+  check:
+    name: Lint, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Lint
+        run: make lint
+
+      - name: Test
+        run: make test
+
+      - name: Build
+        run: make build
+
+  e2e:
+    name: End-to-end on kind
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install kind and kubectl
+        run: |
+          curl -fsSLo kind "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64"
+          curl -fsSLo kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+          chmod +x kind kubectl
+          sudo mv kind kubectl /usr/local/bin/
+          kind version
+          kubectl version --client
+          helm version --short
+
+      - name: Create the cluster
+        run: make kind-up
+
+      - name: Deploy
+        run: make deploy
+
+      - name: Bad release rolls back, good release succeeds
+        run: make e2e
+
+      - name: Collect diagnostics
+        if: failure()
+        run: |
+          mkdir -p diagnostics
+          kubectl --context kind-canary get pods -A -o wide > diagnostics/pods.txt 2>&1 || true
+          kubectl --context kind-canary get events -A --sort-by=.lastTimestamp > diagnostics/events.txt 2>&1 || true
+          kubectl --context kind-canary -n canary-system logs -l app=controller --prefix --tail=-1 > diagnostics/controller.log 2>&1 || true
+          kubectl --context kind-canary -n default logs job/k6-steady > diagnostics/k6.log 2>&1 || true
+          kubectl --context kind-canary -n canary-system exec mongodb-0 -- mongosh --quiet canary \
+            --eval 'db.events.find({}, {_id: 0}).sort({at: 1}).toArray()' > diagnostics/rollout-events.json 2>&1 || true
+
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: e2e-diagnostics
+          path: diagnostics/
+          retention-days: 7

@@ -95,7 +95,9 @@ func TestRejectedFinishIsNotCounted(t *testing.T) {
 	h.runUntil(PhasePromoting, 40)
 	for i := 0; i < 6; i++ {
 		h.markReady()
-		h.engine.Reconcile(context.Background(), h.rollout())
+		if err := h.engine.Reconcile(context.Background(), h.rollout()); err != nil {
+			t.Fatalf("setup reconcile: %v", err)
+		}
 		if !h.rollout().Active {
 			t.Fatal("setup: finished before the stale write could be tried")
 		}

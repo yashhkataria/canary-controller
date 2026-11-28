@@ -28,7 +28,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) (int, error) {
 		if errors.As(err, &tooLarge) {
 			return http.StatusRequestEntityTooLarge, fmt.Errorf("request body must be at most %d bytes", maxBodyBytes)
 		}
-		return http.StatusBadRequest, fmt.Errorf("invalid JSON body: %v", err)
+		return http.StatusBadRequest, fmt.Errorf("invalid JSON body: %w", err)
 	}
 	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		return http.StatusBadRequest, errors.New("invalid JSON body: must contain a single JSON object")

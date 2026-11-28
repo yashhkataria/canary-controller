@@ -33,7 +33,7 @@ func mapError(err error, op string) error {
 	case apierrors.IsNotFound(err):
 		return fmt.Errorf("%s: %w", op, ErrNotFound)
 	case apierrors.IsForbidden(err):
-		return fmt.Errorf("%s: %w: %v", op, ErrForbidden, err)
+		return fmt.Errorf("%s: %w: %w", op, ErrForbidden, err)
 	default:
 		return fmt.Errorf("%s: %w", op, err)
 	}

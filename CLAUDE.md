@@ -23,7 +23,7 @@ Module path: github.com/yashhkataria/canary-controller
 - internal/store: MongoDB repository
 - internal/lock: Redis locks
 - internal/metrics: the controller's own Prometheus metrics
-- deploy/: kind config, Kubernetes manifests, monitoring values, GKE overlay
+- deploy/: kind config, Kubernetes manifests, monitoring values
 - loadtest/: k6 scripts; scripts/: experiment runners and tool checks
 - docs/: design.md, setup.md, notes.md, results.md, img/
 Empty folders hold a .gitkeep; delete it once a folder has real files.
@@ -36,7 +36,7 @@ Empty folders hold a .gitkeep; delete it once a folder has real files.
 - No new dependencies without asking.
 - Config via env vars, documented in README.
 - After each change, explain what you did and why in a few lines.
-- Never create cloud resources (GCP) without asking first.
+- Never create cloud resources without asking first.
 
 ## Phase gate (mandatory)
 A phase is done only when all of these hold, in this order:
@@ -88,4 +88,4 @@ Phase 8 done: experiment scripts (scripts/reset.sh, experiment.sh,
 failover.sh via kubectl proxy), k6 JSON summary line, make reset |
 experiment | failover, 20 runs in docs/results.csv, medians in
 docs/results.md.
-Next: Phase 9, deployment on GKE.
+Next: Phase 9, CI and the full README.

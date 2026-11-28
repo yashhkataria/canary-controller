@@ -1,6 +1,6 @@
 # Results
 
-Filled in during Phase 8 (local) and Phase 9 (GKE). Every number is the median of 5 runs unless stated. Raw runs go in `docs/results.csv`.
+Measured in Phase 8 on the local kind cluster. Every number is the median of 5 runs unless stated. Raw runs go in `docs/results.csv`.
 
 ## Test setup
 
@@ -13,19 +13,19 @@ Filled in during Phase 8 (local) and Phase 9 (GKE). Every number is the median o
 
 ## Results
 
-| Metric | How it's measured | Local (kind) | GKE |
-| --- | --- | --- | --- |
-| Detection time, bad release (`demo:v2-bad`) | Canary ready at step 1 → rollback decision, from events | 20.0 s (range 20.0–22.1) | |
-| Detection time, slow release (`demo:v2-slow`) | Same, for the slow image | 20.1 s (range 20.0–22.0) | |
-| Bad rollout, created → rolled back | Created → RolledBack event | 36.9 s | |
-| Requests served by a bad canary | All canary requests (by `rollout_id`) until it reached 0 pods, from Prometheus | 276, of which 55 were 5xx | |
-| Failed requests from a bad canary | Canary 5xx ÷ all requests from Created to RolledBack (duration × 100 RPS) | 1.5% | |
-| k6 failed rate, bad rollout | k6 failed ÷ total for the whole run (30 s warm-up + rollout + 5 s) | 0.76% | |
-| Failover gap | Old owner's last event → new owner's first event | 17.1 s | |
-| Takeover time | Owner pod deleted → `OwnerChanged` event | 5.8 s (range 5.5–6.0) | |
-| Failed requests during failover | k6 failed ÷ total during a rollout with the owner deleted | 0 of 25,558 | |
-| Failed requests in a healthy rollout | k6 failed ÷ total during a `demo:v2` rollout | 0 of 25,966 | |
-| Healthy rollout duration | Created → Succeeded | 224.3 s (with failover: 219.5 s) | |
+| Metric | How it's measured | Local (kind) |
+| --- | --- | --- |
+| Detection time, bad release (`demo:v2-bad`) | Canary ready at step 1 → rollback decision, from events | 20.0 s (range 20.0–22.1) |
+| Detection time, slow release (`demo:v2-slow`) | Same, for the slow image | 20.1 s (range 20.0–22.0) |
+| Bad rollout, created → rolled back | Created → RolledBack event | 36.9 s |
+| Requests served by a bad canary | All canary requests (by `rollout_id`) until it reached 0 pods, from Prometheus | 276, of which 55 were 5xx |
+| Failed requests from a bad canary | Canary 5xx ÷ all requests from Created to RolledBack (duration × 100 RPS) | 1.5% |
+| k6 failed rate, bad rollout | k6 failed ÷ total for the whole run (30 s warm-up + rollout + 5 s) | 0.76% |
+| Failover gap | Old owner's last event → new owner's first event | 17.1 s |
+| Takeover time | Owner pod deleted → `OwnerChanged` event | 5.8 s (range 5.5–6.0) |
+| Failed requests during failover | k6 failed ÷ total during a rollout with the owner deleted | 0 of 25,558 |
+| Failed requests in a healthy rollout | k6 failed ÷ total during a `demo:v2` rollout | 0 of 25,966 |
+| Healthy rollout duration | Created → Succeeded | 224.3 s (with failover: 219.5 s) |
 
 ## What the numbers say
 

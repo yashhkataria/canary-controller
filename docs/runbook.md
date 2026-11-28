@@ -25,7 +25,7 @@ make grafana
 | Dashboard metrics | Grafana | 1 day; screenshot during the incident |
 | Kubernetes events (image pulls, crashes, failing probes) | `kubectl get events` | about 1 hour; check early |
 | Controller logs (`owner`, `rollout_id` on every line) | `kubectl logs` | until the pod is replaced |
-| The rolled-back version's own logs | none | gone once canary pods scale to 0; reproduce with `docker run` until centralised logging exists (planned on GKE) |
+| The rolled-back version's own logs | none | gone once canary pods scale to 0; reproduce with `docker run` until centralised logging exists |
 
 ## CanaryRolledBack
 

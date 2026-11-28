@@ -29,7 +29,6 @@ check required helm    helm version --short
 check required k6      k6 version
 
 echo "Later or optional:"
-check optional gcloud  gcloud --version
 check optional k9s     k9s version --short
 check optional mongosh mongosh --version
 check optional redis-cli redis-cli --version

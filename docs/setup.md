@@ -1,6 +1,6 @@
 # Setup
 
-Everything here runs locally for free. Only Phase 9 (GKE) touches the cloud.
+Everything here runs locally for free.
 
 ## 1. Install the tools
 
@@ -12,7 +12,6 @@ Everything here runs locally for free. Only Phase 9 (GKE) touches the cloud.
 | kubectl | Phase 2 | `brew install kubectl` | kubernetes.io, "Install Tools" |
 | Helm | Phase 2 | `brew install helm` | helm.sh, "Installing Helm" |
 | k6 | Phase 2 | `brew install k6` | Grafana k6 docs, "Install k6" |
-| gcloud CLI | Phase 9 | Install later | Install later |
 | k9s, mongosh, redis-cli | Optional | `brew install k9s` etc. | Optional |
 
 On Windows, do everything inside WSL2 (Ubuntu) and use Docker Desktop's WSL integration.

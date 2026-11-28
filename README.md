@@ -14,7 +14,7 @@ Design details: [docs/design.md](docs/design.md)
 
 ## Stack
 
-Go · Kubernetes (client-go) · Docker · MongoDB · Redis · Prometheus · Grafana · k6 · kind · GKE · GitHub Actions
+Go · Kubernetes (client-go) · Docker · MongoDB · Redis · Prometheus · Grafana · k6 · kind · GitHub Actions
 
 ## Roadmap
 
@@ -27,8 +27,7 @@ Go · Kubernetes (client-go) · Docker · MongoDB · Redis · Prometheus · Graf
 - [x] Phase 6: high availability with Redis locks
 - [x] Phase 7: observability
 - [x] Phase 8: load tests and measured results
-- [ ] Phase 9: deployment on GKE
-- [ ] Phase 10: CI and the full README
+- [ ] Phase 9: CI and the full README
 
 ## Running it locally
 

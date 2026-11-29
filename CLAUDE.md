@@ -54,7 +54,7 @@ make help | make tools | make test | make test-unit | make build-demo | make bui
 make kind-up | make kind-down | make deploy | make controller-reload | make load | make load-stop
 make prometheus | make grafana | make alertmanager | make controller
 make reset | make experiment | make failover
-Later phases add: make build | make lint
+make lint | make build | make e2e
 
 ## Status
 Phase 0 done: repo layout, go.mod, CLAUDE.md, docs, tool check (make tools).
@@ -88,4 +88,9 @@ Phase 8 done: experiment scripts (scripts/reset.sh, experiment.sh,
 failover.sh via kubectl proxy), k6 JSON summary line, make reset |
 experiment | failover, 20 runs in docs/results.csv, medians in
 docs/results.md.
-Next: Phase 9, CI and the full README.
+Phase 9 done: make lint (golangci-lint via go run, .golangci.yml), make
+build, scripts/e2e.sh + make e2e, GitHub Actions CI (lint/test/build job
+and a kind e2e job with diagnostics on failure), full README with the
+Grafana screenshot in docs/img.
+All planned phases are done; optional extras (crash failover runs, tuning
+experiment, Loki) only when asked.

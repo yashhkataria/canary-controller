@@ -270,6 +270,17 @@ How each number is taken:
 
 The scripts reach the controller API and Prometheus through `kubectl proxy` (the API server's service proxy), not port-forwards: a port-forward is tied to one pod and dies when the failover test deletes it.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request, as two parallel jobs on GitHub-hosted Ubuntu runners:
+
+| Job | Steps |
+| --- | --- |
+| Lint, test and build | `make lint` (golangci-lint, pinned in the Makefile and run with `go run`, so CI and laptops use the same version and config), `make test` (race detector; the MongoDB and Redis integration tests run in Docker on the runner), `make build` (all packages and images) |
+| End-to-end on kind | Pinned kind and kubectl; `make kind-up`, `make deploy`, then `make e2e`: under k6 load, `demo:v2-bad` must end `RolledBack` and `demo:v2` must end `Succeeded` |
+
+The e2e check asserts outcomes, not timings: a shared runner is slower and noisier than a laptop, so a time limit would fail for reasons that aren't bugs. If the e2e job fails, it uploads the pod list, Kubernetes events, controller and k6 logs and every rollout event from MongoDB as an artifact (kept 7 days). Images are built on the runner and loaded into kind; nothing is pushed to a registry.
+
 ## REST API
 
 | Method | Path | Does |

@@ -10,6 +10,10 @@ A canary deployment controller for Kubernetes, written in Go. It moves traffic t
 - A healthy release is promoted in **3.7 min** with **0** failed requests out of about 26,000.
 - If the controller replica driving a rollout is deleted, the other takes over in **5.8 s**, with **0** failed requests.
 
+![Grafana dashboard during a bad rollout: the canary takes 10% of traffic, its error rate is about 20%, one check fails and the canary weight drops back to 0](docs/img/grafana-bad-rollout.png)
+
+*A bad release (`demo:v2-bad`) on the dashboard: the canary gets 10% of traffic, answers about 20% of it with errors, fails its first check, and is scaled back to 0 within 40 s.*
+
 ## How it works
 
 ```mermaid
@@ -279,6 +283,10 @@ Metrics: `http_requests_total{track, code}` and `http_request_duration_seconds{t
 | A rollout ends with "inconclusive … canary served N requests" | Too little traffic to judge. Start `make load` and wait a minute before creating the rollout |
 | Pods stuck in `ErrImagePull` or `ImagePullBackOff` | The image isn't in the kind cluster. `make kind-up` builds and loads all images again |
 | kubectl talks to the wrong cluster | Every `make` target uses `--context kind-canary`; for your own commands run `kubectl config use-context kind-canary` |
+
+## Project status
+
+Complete. It was built in 9 phases: demo app, local cluster, API and store, rollout engine, analysis and rollback, high availability, observability, measurement, and CI with this README. Each phase is tagged (`phase-0` … `phase-9`), and [docs/notes.md](docs/notes.md) records what was built in each, the key decision, the trade-off, what broke and how it was fixed.
 
 ## License
 

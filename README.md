@@ -188,8 +188,12 @@ make failover
 | Requests failed while a bad canary was live | 1.5% (55 of about 3,700) |
 | Healthy release: created → promoted | 224 s, 0 failed requests |
 | Controller owner deleted → other replica takes over | 5.8 s, 0 failed requests |
+| Controller owner crashes (SIGKILL) → lock taken again | 12.3 s, 0 failed requests |
+| Same bad release with a 10 s check interval | detected in 10.0 s; healthy rollouts 132 s, 0 false rollbacks |
 
-Detection takes one check interval because the first check already fails; a shorter `interval` would catch faster but judge on less data. Full table and notes: [docs/results.md](docs/results.md).
+Detection takes one check interval because the first check already fails, so the interval is the lever: halving it halved detection with no false rollbacks here, at the cost of judging each step on 30 s of evidence instead of 60 s. Full tables and notes: [docs/results.md](docs/results.md).
+
+What happens in every failure case (bad image, no traffic, Prometheus, MongoDB or Redis down, controller crash, manual edits, API errors), how to tell from the outside and how to debug it: [docs/scenarios.md](docs/scenarios.md).
 
 ## Development
 
@@ -217,7 +221,7 @@ Every `make` target is listed by `make help`.
 | `internal/demoapp` | the demo app, with error and latency injection |
 | `deploy/` | kind config, Kubernetes manifests, monitoring values and dashboard |
 | `scripts/`, `loadtest/` | experiment and e2e scripts; the k6 script |
-| `docs/` | design, setup, runbook, results, build notes |
+| `docs/` | design, setup, runbook, scenarios and debugging, results, build notes |
 
 ## Configuration
 
@@ -267,9 +271,10 @@ Metrics: `http_requests_total{track, code}` and `http_request_duration_seconds{t
 | Env var | Meaning | Default |
 | --- | --- | --- |
 | `WARMUP` | Seconds of load before the rollout starts | `30` |
+| `INTERVAL` | Analysis `interval` for the rollouts the scripts start (recorded in the CSV's `interval` column) | `20s` |
 | `ROLLOUT_TIMEOUT` | Seconds to wait for a rollout to finish before giving up | `1200` |
 | `MID_STEP` | `failover.sh`: seconds into step 2 before deleting the owner pod | `10` |
-| `FORCE` | `failover.sh`: `1` deletes the owner pod with no grace period (a crash) | `0` |
+| `MODE` | `failover.sh`: `graceful` deletes the owner pod, `force` deletes it with no grace period, `kill` sends SIGKILL to the process (a real crash) | `graceful` |
 | `PROXY_PORT` | Local port for `kubectl proxy` | `18001` |
 | `CSV` | File runs are appended to (`make e2e` uses a temporary file) | `docs/results.csv` |
 

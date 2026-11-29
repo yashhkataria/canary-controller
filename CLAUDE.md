@@ -92,5 +92,8 @@ Phase 9 done: make lint (golangci-lint via go run, .golangci.yml), make
 build, scripts/e2e.sh + make e2e, GitHub Actions CI (lint/test/build job
 and a kind e2e job with diagnostics on failure), full README with the
 Grafana screenshot in docs/img.
-All planned phases are done; optional extras (crash failover runs, tuning
-experiment, Loki) only when asked.
+Extras done: crash failover (failover.sh MODE=graceful|force|kill), tuning
+experiment (INTERVAL=10s, interval column in results.csv), 12 live failure
+scenarios written up in docs/scenarios.md. Fixed: a rollout in a namespace
+without RBAC stuck in Pending (stamp now skips forbidden like not found;
+TestForbiddenNamespaceEndsRollout). Loki skipped.

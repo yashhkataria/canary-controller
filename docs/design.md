@@ -214,7 +214,7 @@ A replica that pauses past its TTL (a long GC pause, `SIGSTOP`, a network partit
 - **Redis.** Its next renewal is rejected (the value is no longer its own), so it stops within `LOCK_TTL / 3`.
 - **Kubernetes.** Every patch carries the Deployment's `resourceVersion` from the read it was based on (a precondition: the API server returns 409 Conflict if the Deployment changed since). And every time a replica acquires a rollout's lock, before doing anything else, it stamps both Deployments with the annotation `canary-controller/owner: <replica-id>:<token>` (its lock value). That stamp changes their `resourceVersion`, so any patch the previous owner was still holding is refused. A 409 is never an error that changes the rollout: the engine re-reads on the next tick (level-triggered), so the same check also covers ordinary races such as the Deployment controller updating status between our read and our patch.
 
-If the stamp fails for any reason other than a missing Deployment, the replica releases the lock and retries on the next tick rather than act unfenced.
+If the stamp fails for any reason other than a missing Deployment or a missing permission, the replica releases the lock and retries on the next tick rather than act unfenced. A missing Deployment or permission is skipped: the controller can't write there, so there is nothing to fence, and the start check then ends the rollout with that reason.
 
 What remains: a stale write that reached the API server before the takeover stamp is a legitimate write at that moment, and the new owner reconciles from whatever state it finds. A Redis restart that loses its data behaves like an expired lock and is fenced the same way.
 
@@ -259,14 +259,16 @@ Alert rules (`deploy/k8s/controller/alerts.yaml`): `CanaryRolledBack` (per app: 
 | --- | --- |
 | `reset.sh` | Aborts any active rollout, puts `demo-stable` on `demo:v1` with 10 ready pods and `demo-canary` at 0, waits for the controller to be 2/2 |
 | `experiment.sh IMAGE RPS` | Reset, k6 at RPS with a 30 s warm-up, one rollout of IMAGE with the default analysis settings, then the measurements below |
-| `failover.sh [RPS]` | Reset, k6, a `demo:v2` rollout; 10 s into step 2's analysis it deletes the rollout's owner pod (gracefully, or with `FORCE=1` without a grace period) |
+| `failover.sh [RPS]` | Reset, k6, a `demo:v2` rollout; 10 s into step 2's analysis it stops the rollout's owner: `MODE=graceful` deletes the pod, `force` deletes it with no grace period (no preStop, but the lock is still released), `kill` sends SIGKILL to the process on its node (the lock must expire) |
+
+`INTERVAL` (default `20s`) sets the analysis interval of the rollouts the scripts start, and is recorded in each CSV row.
 
 How each number is taken:
 
 - **Detection time:** `StepReady` event of step 1 → `RollingBack` event (both server-side timestamps).
 - **Canary requests and 5xx:** `sum(max_over_time(http_requests_total{…, track="canary", rollout_id="<id>"}[window]))`, with and without `code=~"5.."`, queried 15 s after the rollout finished. Each canary pod is new and carries the rollout's id, so the raw counter is exactly what that rollout's canary served; up to one 5 s scrape before a pod stopped can be missed.
 - **k6 failed rate:** k6's own `http_req_failed` for the whole run, printed as one JSON line by `handleSummary` when the script stops k6 with SIGINT.
-- **Takeover time:** the cluster's clock when the owner pod is deleted → the `OwnerChanged` event naming the old owner. The event gap (old owner's last event → that `OwnerChanged`) is also recorded, but it overstates the outage: an owner writes one event per check, so the gap includes time it was still alive and quiet.
+- **Takeover time:** the cluster's clock when the owner is stopped → the `OwnerChanged` event naming the old owner, or, when the killed pod restarts and wins its own lock back (no owner change, so no event), its `lock acquired` log line. The event gap (old owner's last event → that `OwnerChanged`) is also recorded, but it overstates the outage: an owner writes one event per check, so the gap includes time it was still alive and quiet.
 
 The scripts reach the controller API and Prometheus through `kubectl proxy` (the API server's service proxy), not port-forwards: a port-forward is tied to one pod and dies when the failover test deletes it.
 

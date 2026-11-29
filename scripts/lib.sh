@@ -9,13 +9,14 @@ NAMESPACE="default"
 APP="demo"
 STEPS="[10,50,100]"
 WARMUP="${WARMUP:-30}"
+INTERVAL="${INTERVAL:-20s}"
 ROLLOUT_TIMEOUT="${ROLLOUT_TIMEOUT:-1200}"
 PROXY_PORT="${PROXY_PORT:-18001}"
 PROXY="http://127.0.0.1:${PROXY_PORT}"
 API="${PROXY}/api/v1/namespaces/canary-system/services/controller:80/proxy"
 PROM="${PROXY}/api/v1/namespaces/monitoring/services/monitoring-kube-prometheus-prometheus:9090/proxy"
 CSV="${CSV:-${ROOT}/docs/results.csv}"
-CSV_HEADER="time,kind,image,rps,rollout_id,phase,detection_s,duration_s,canary_requests,canary_5xx,k6_requests,k6_failed_rate,gap_events_s,takeover_s"
+CSV_HEADER="time,kind,image,rps,rollout_id,phase,detection_s,duration_s,canary_requests,canary_5xx,k6_requests,k6_failed_rate,gap_events_s,takeover_s,interval"
 
 kc() { kubectl --context "$CONTEXT" "$@"; }
 
@@ -76,7 +77,7 @@ active_rollouts() {
 create_rollout() {
   local body resp id
   body="$(jq -nc --arg ns "$NAMESPACE" --arg app "$APP" --arg image "$1" --argjson steps "$STEPS" \
-    '{namespace: $ns, app: $app, image: $image, steps: $steps}')"
+    --arg interval "$INTERVAL" '{namespace: $ns, app: $app, image: $image, steps: $steps, analysis: {interval: $interval}}')"
   resp="$(api_post /v1/create-rollout "$body")"
   id="$(jq -r '.id // empty' <<<"$resp")"
   [ -n "$id" ] || die "create rollout failed: $resp"
@@ -144,5 +145,5 @@ append_csv() {
     echo "$CSV_HEADER" >"$CSV"
   fi
   local IFS=,
-  echo "$*" >>"$CSV"
+  echo "$*,${INTERVAL}" >>"$CSV"
 }

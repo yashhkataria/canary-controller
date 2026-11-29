@@ -6,11 +6,16 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/redis/go-redis/v9"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/yashhkataria/canary-controller/internal/k8s"
 	"github.com/yashhkataria/canary-controller/internal/lock"
@@ -273,6 +278,22 @@ func TestEveryAcquireStampsBothDeployments(t *testing.T) {
 	lockB := rdb.Get(context.Background(), h.lockKey()).Val()
 	if s, c := h.ownerAnnotations(); s != lockB || c != lockB || lockB == lockA {
 		t.Fatalf("after B took over: annotations stable=%q canary=%q, want B's lock value %q", s, c, lockB)
+	}
+}
+
+func TestForbiddenNamespaceEndsRollout(t *testing.T) {
+	h := newHarness(t, []int{10, 100})
+	h.cs.PrependReactor("*", "deployments", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewForbidden(schema.GroupResource{Group: "apps", Resource: "deployments"}, "demo-stable", errors.New("no Role in this namespace"))
+	})
+	a := h.replica("controller-a", newRedisClient(t), 5*time.Second)
+
+	for i := 0; i < 5 && h.rollout().Active; i++ {
+		a.engine.Tick(context.Background())
+	}
+	r := h.rollout()
+	if r.Phase != PhaseRolledBack || r.Active || !strings.Contains(r.Reason, "not allowed by RBAC") {
+		t.Errorf("phase=%s active=%v reason=%q; want RolledBack, inactive, a not-allowed-by-RBAC reason", r.Phase, r.Active, r.Reason)
 	}
 }
 

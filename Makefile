@@ -92,7 +92,7 @@ reset: ## Put demo-stable back on demo:v1 with 10 pods and the canary at 0
 experiment: ## Run one measured rollout (IMAGE=demo:v2, RPS=100) and append it to docs/results.csv
 	CLUSTER=$(CLUSTER) KUBE_CONTEXT=$(KUBE_CONTEXT) scripts/experiment.sh $(IMAGE) $(RPS)
 
-failover: ## Delete the owning controller pod mid-rollout (RPS=100, FORCE=1 to kill) and record the takeover
+failover: ## Stop the owning controller mid-rollout (RPS=100, MODE=graceful|force|kill) and record the takeover
 	CLUSTER=$(CLUSTER) KUBE_CONTEXT=$(KUBE_CONTEXT) scripts/failover.sh $(RPS)
 
 prometheus: ## Open Prometheus on http://localhost:9090

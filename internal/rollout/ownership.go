@@ -148,7 +148,7 @@ func (e *Engine) stamp(ctx context.Context, r Rollout, epoch string) error {
 	annotations := map[string]string{k8s.OwnerAnnotation: epoch}
 	for _, name := range []string{k8s.StableName(r.App), k8s.CanaryName(r.App)} {
 		err := e.cluster.Stamp(ctx, r.Namespace, name, annotations)
-		if err != nil && !errors.Is(err, k8s.ErrNotFound) {
+		if err != nil && !errors.Is(err, k8s.ErrNotFound) && !errors.Is(err, k8s.ErrForbidden) {
 			return err
 		}
 	}

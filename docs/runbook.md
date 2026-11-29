@@ -1,6 +1,6 @@
 # On-call runbook
 
-What to do when an alert email arrives. Each alert links to its section here (`runbook_url`).
+What to do when an alert email arrives. Each alert links to its section here (`runbook_url`). For every failure case the controller handles, with the exact reason strings and live-tested timings, see [scenarios.md](scenarios.md).
 
 ## Before you start
 
